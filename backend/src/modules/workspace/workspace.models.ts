@@ -5,7 +5,19 @@ interface LocationFields {
   district: string;
 }
 
-export interface LandParcelData extends LocationFields {
+export interface GeoJsonGeometry {
+  type: "Polygon" | "MultiPolygon";
+  coordinates: number[][][] | number[][][][];
+}
+
+interface SpatialFields {
+  centroid?: [number, number];
+  geometry?: GeoJsonGeometry;
+  areaHectaresSpatial?: number;
+  spatialSource?: "Map drawing" | "Device GPS" | "Imported GeoJSON";
+}
+
+export interface LandParcelData extends LocationFields, SpatialFields {
   reference: string;
   project: string;
   surveyNumber: string;
@@ -38,9 +50,26 @@ const locationFields = {
   district: { type: String, required: true, trim: true, maxlength: 100, index: true },
 };
 
+const spatialFields = {
+  centroid: { type: [Number], index: "2dsphere" },
+  geometry: {
+    type: {
+      type: String,
+      enum: ["Polygon", "MultiPolygon"],
+    },
+    coordinates: { type: [] },
+  },
+  areaHectaresSpatial: { type: Number, min: 0 },
+  spatialSource: {
+    type: String,
+    enum: ["Map drawing", "Device GPS", "Imported GeoJSON"],
+  },
+};
+
 const landParcelSchema = new Schema<LandParcelData>(
   {
     ...locationFields,
+    ...spatialFields,
     reference: { type: String, required: true, trim: true, maxlength: 40 },
     project: { type: String, required: true, trim: true, maxlength: 160 },
     surveyNumber: { type: String, required: true, trim: true, maxlength: 80 },

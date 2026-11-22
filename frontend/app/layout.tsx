@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "leaflet/dist/leaflet.css";
+import "leaflet-draw/dist/leaflet.draw.css";
 
 export const metadata: Metadata = {
-  title: "Bhoomi — Land acquisition, in clear view",
+  title: "Bhoomi Setu — Land acquisition, in clear view",
   description:
     "A unified workspace for tracking land acquisition, projects and district progress.",
 };

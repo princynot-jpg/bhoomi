@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <main className="login-shell">
       <div className="login-topbar">
-        <Link className="login-brand" href="/"><span className="login-brand-mark"><Leaf size={16} /></span><span>Bhoomi</span></Link>
+        <Link className="login-brand" href="/"><span className="login-brand-mark"><Leaf size={16} /></span><span>Bhoomi Setu</span></Link>
         <ThemeToggle />
       </div>
       <section className="login-layout">
@@ -55,7 +55,7 @@ export default function LoginPage() {
           <div className="login-form-card">
             <Link className="login-back" href="/"><ArrowLeft size={14} /> Back to overview</Link>
             <span className="login-form-kicker">WELCOME BACK</span>
-            <h2>Sign in to Bhoomi<span>.</span></h2>
+            <h2>Sign in to Bhoomi Setu<span>.</span></h2>
             <p>Pick up where your team left off.</p>
             <form onSubmit={handleSubmit}>
               <label className="login-label" htmlFor="email">Work email</label>
@@ -66,12 +66,12 @@ export default function LoginPage() {
               <button className="button button-primary login-submit" disabled={submitting} type="submit">{submitting ? "Signing in…" : "Continue to workspace"} {!submitting && <ArrowRight size={15} />}</button>
             </form>
             <div className="login-security"><ShieldCheck size={15} /><span>Your session is encrypted and access is scoped to your role.</span></div>
-            <div className="login-demo-note">New to Bhoomi? <Link href="/signup">Create an account <ArrowRight size={12} /></Link></div>
+            <div className="login-demo-note">New to Bhoomi Setu? <Link href="/signup">Create an account <ArrowRight size={12} /></Link></div>
             <div className="login-demo-note">Just exploring? <Link href="/">Continue in the sample workspace <ArrowRight size={12} /></Link></div>
           </div>
         </div>
       </section>
-      <footer className="login-footer"><span>© 2025 Bhoomi · Land, managed with care.</span><span>Designed for the people who move India forward.</span></footer>
+      <footer className="login-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span>Designed for the people who move India forward.</span></footer>
     </main>
   );
 }

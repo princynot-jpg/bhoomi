@@ -12,6 +12,11 @@ const parcelStatuses = ["Identified", "Verified", "Under acquisition", "Possessi
 const compensationStatuses = ["Assessment", "Approved", "Partially paid", "Paid"] as const;
 const rehabilitationStatuses = ["Verification", "Eligible", "Support in progress", "Completed"] as const;
 const recordText = (max: number) => z.string().trim().min(1).max(max);
+const coordinate = z.number().finite();
+const geometrySchema = z.object({
+  type: z.enum(["Polygon", "MultiPolygon"]),
+  coordinates: z.array(z.unknown()),
+}).strict();
 
 const parcelSchema = z.object({
   reference: recordText(40),
@@ -20,6 +25,10 @@ const parcelSchema = z.object({
   ownerName: recordText(120),
   areaHectares: z.number().positive().max(1_000_000),
   status: z.enum(parcelStatuses).default("Identified"),
+  centroid: z.tuple([coordinate, coordinate]).optional(),
+  geometry: geometrySchema.optional(),
+  areaHectaresSpatial: z.number().nonnegative().max(1_000_000).optional(),
+  spatialSource: z.enum(["Map drawing", "Device GPS", "Imported GeoJSON"]).optional(),
 }).strict();
 
 const compensationSchema = z.object({

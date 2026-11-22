@@ -25,6 +25,8 @@ import {
   Map,
   MapPinned,
   Menu,
+  Maximize2,
+  Minimize2,
   MoreHorizontal,
   Plus,
   Search,
@@ -39,7 +41,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import ThemeToggle from "@/components/theme-toggle";
-import NepalAddressPicker from "@/components/ui/nepal-address-picker";
+import GisMap from "@/components/ui/gis-map";
 import { restoreSession, signOut, updateProfile, useCurrentUser, type AuthUser } from "@/lib/auth";
 import {
   createWorkspaceRecord,
@@ -188,14 +190,14 @@ const modulePreviews: Record<string, { icon: typeof Map; description: string; ne
 
 function BrandMark() {
   return (
-    <div aria-label="Bhoomi" className="brand-mark">
+    <div aria-label="Bhoomi Setu" className="brand-mark">
       <div className="brand-symbol">
         <span />
         <span />
         <span />
         <span />
       </div>
-      <span className="brand-name">Bhoomi</span>
+      <span className="brand-name">Bhoomi Setu</span>
     </div>
   );
 }
@@ -981,7 +983,24 @@ export default function Dashboard() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authRestoreError, setAuthRestoreError] = useState("");
   const [authRetry, setAuthRetry] = useState(0);
+  const [mapFullscreen, setMapFullscreen] = useState(false);
+  const mapCardRef = useRef<HTMLElement>(null);
   const user = useCurrentUser();
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setMapFullscreen(document.fullscreenElement === mapCardRef.current);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  async function toggleMapFullscreen() {
+    if (!mapCardRef.current) return;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await mapCardRef.current.requestFullscreen();
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -1027,7 +1046,7 @@ export default function Dashboard() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "bhoomi-proposals.csv";
+    link.download = "bhoomi-setu-proposals.csv";
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -1093,11 +1112,14 @@ export default function Dashboard() {
               </section>
 
           <section className="spatial-grid">
-            <article className="surface map-card">
+            <article ref={mapCardRef} className="surface map-card">
               <div className="section-heading map-heading">
-                <div><div className="section-kicker"><span className="live-dot" /> SPATIAL OVERVIEW</div><h2>Land, in context<span>.</span></h2><p>Choose a province or district, or search by postal code.</p></div>
+                <div><div className="section-kicker"><span className="live-dot" /> SPATIAL OVERVIEW</div><h2>Land, in context<span>.</span></h2><p>Search locations, draw parcels and inspect coordinates.</p></div>
+                <button className="icon-button map-fullscreen-button" type="button" onClick={toggleMapFullscreen} title={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"} aria-label={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"}>
+                  {mapFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
               </div>
-              <NepalAddressPicker className="dashboard-nepal-map" />
+              <GisMap className="dashboard-gis-map" />
             </article>
 
             <article className="surface activity-card">
@@ -1172,7 +1194,7 @@ export default function Dashboard() {
             <ModulePreview title={activeNav} onOverview={() => setActiveNav("Overview")} />
           )}
 
-          <footer className="page-footer"><span>© 2025 Bhoomi · Land, managed with care.</span><span><span className="footer-status" /> Sample workspace <i /> Dashboard figures are illustrative</span></footer>
+          <footer className="page-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span><span className="footer-status" /> Sample workspace <i /> Dashboard figures are illustrative</span></footer>
         </div>
       </main>
 

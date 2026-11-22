@@ -1,4 +1,4 @@
-# Bhoomi frontend
+# Bhoomi Setu frontend
 
 A responsive Next.js dashboard for the National Land Acquisition & Management
 System. The overview currently uses clearly labeled sample proposal and

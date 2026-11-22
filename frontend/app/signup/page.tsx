@@ -174,14 +174,14 @@ export default function SignupPage() {
   return (
     <main className="login-shell">
       <div className="login-topbar">
-        <Link className="login-brand" href="/"><span className="login-brand-mark"><Leaf size={16} /></span><span>Bhoomi</span></Link>
+        <Link className="login-brand" href="/"><span className="login-brand-mark"><Leaf size={16} /></span><span>Bhoomi Setu</span></Link>
         <ThemeToggle />
       </div>
       <section className="login-layout">
         <div className="login-story">
           <div className="login-story-kicker"><span /> A SHARED GROUND FOR PROGRESS</div>
           <h1>Bring your work<br />into <em>clear focus.</em></h1>
-          <p>Create an account to join Bhoomi and see projects, places and people in one thoughtful view.</p>
+          <p>Create an account to join Bhoomi Setu and see projects, places and people in one thoughtful view.</p>
           <div className="login-orbit-scene" aria-hidden="true">
             <div className="orbit-ring orbit-ring-one" /><div className="orbit-ring orbit-ring-two" /><div className="orbit-ring orbit-ring-three" />
             <div className="orbit-core"><Leaf size={25} /></div>
@@ -197,7 +197,7 @@ export default function SignupPage() {
           <div className="login-form-card">
             <Link className="login-back" href="/"><ArrowLeft size={14} /> Back to overview</Link>
             <h2>Create your account<span>.</span></h2>
-            <p>Set up your Bhoomi workspace profile.</p>
+            <p>Set up your Bhoomi Setu workspace profile.</p>
             <form onSubmit={handleSubmit}>
               <label className="login-label" htmlFor="name">Full name</label>
               <div className="login-input-wrap"><UserRound size={16} /><input autoComplete="name" id="name" maxLength={120} minLength={2} onChange={(event) => setName(event.target.value)} placeholder="Your name" required value={name} /></div>
@@ -248,7 +248,7 @@ export default function SignupPage() {
           </div>
         </div>
       </section>
-      <footer className="login-footer"><span>© 2025 Bhoomi · Land, managed with care.</span><span>Designed for the people who move India forward.</span></footer>
+      <footer className="login-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span>Designed for the people who move India forward.</span></footer>
     </main>
   );
 }
