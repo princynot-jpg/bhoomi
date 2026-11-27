@@ -1469,3 +1469,271 @@ body {
   .dashboard-gis-map { height: 320px; width: calc(100% - 24px); margin: 10px 12px 14px; }
   .activity-card { min-height: 0; }
 }
+
+/* Refined dashboard presentation */
+:root {
+  --shell-bg: #eef2ee;
+  --professional-green: #17684b;
+  --professional-green-soft: #e8f2ec;
+}
+
+:root[data-theme="black"] {
+  --shell-bg: #111713;
+  --professional-green: #8fbba1;
+  --professional-green-soft: #22372b;
+}
+
+body {
+  background:
+    radial-gradient(circle at 78% 0%, rgba(106, 145, 112, .055), transparent 28rem),
+    var(--bg);
+  letter-spacing: -.01em;
+}
+
+.sidebar {
+  border-right-color: color-mix(in srgb, var(--line) 82%, transparent);
+  box-shadow: 12px 0 32px rgba(29, 51, 38, .025);
+}
+
+.brand-name {
+  font-weight: 820;
+  letter-spacing: -1.1px;
+}
+
+.brand-symbol {
+  filter: saturate(.86);
+}
+
+.workspace-switch {
+  min-height: 62px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 5px 16px rgba(29, 51, 38, .035);
+}
+
+.nav-item {
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.nav-item-active {
+  background: var(--professional-green);
+  border-color: var(--professional-green);
+}
+
+.nav-label {
+  font-weight: 750;
+}
+
+.topbar {
+  box-shadow: 0 4px 18px rgba(29, 51, 38, .025);
+}
+
+.command-hint {
+  min-width: 220px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.page-content {
+  padding-top: 28px;
+}
+
+.welcome-row {
+  position: relative;
+  overflow: hidden;
+  min-height: 106px;
+  border-color: color-mix(in srgb, var(--line) 88%, var(--green) 12%);
+  background:
+    linear-gradient(105deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 88%, var(--professional-green-soft)) 100%);
+}
+
+.welcome-row::after {
+  position: absolute;
+  top: -70px;
+  right: 18%;
+  width: 180px;
+  height: 180px;
+  border: 1px solid color-mix(in srgb, var(--green) 12%, transparent);
+  border-radius: 50%;
+  content: "";
+  opacity: .65;
+  pointer-events: none;
+}
+
+.welcome-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.welcome-copy h1 {
+  font-weight: 780;
+}
+
+.welcome-copy p {
+  max-width: 680px;
+  line-height: 1.6;
+}
+
+.welcome-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.button {
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.button-primary {
+  background: var(--professional-green);
+  border-color: var(--professional-green);
+  color: #fff;
+}
+
+:root[data-theme="black"] .button-primary {
+  color: #101712;
+}
+
+.button-primary:hover {
+  background: color-mix(in srgb, var(--professional-green) 88%, #000);
+  border-color: var(--professional-green);
+}
+
+.stats-grid {
+  gap: 12px;
+}
+
+.stat-card {
+  isolation: isolate;
+  min-height: 138px;
+  background:
+    linear-gradient(145deg, var(--surface) 55%, color-mix(in srgb, var(--surface) 92%, var(--professional-green-soft)));
+}
+
+.stat-card::before {
+  right: 16px;
+  left: 16px;
+  height: 2px;
+  opacity: .55;
+}
+
+.stat-value-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-change {
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: var(--green-soft);
+}
+
+.surface {
+  border-color: color-mix(in srgb, var(--line) 88%, var(--green) 12%);
+  box-shadow:
+    0 16px 36px rgba(35, 54, 41, .045),
+    0 2px 7px rgba(35, 54, 41, .025);
+}
+
+.map-card,
+.activity-card {
+  border-radius: 14px;
+}
+
+.activity-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(150deg, var(--surface) 68%, color-mix(in srgb, var(--surface) 88%, var(--professional-green-soft)));
+}
+
+.activity-glow {
+  position: absolute;
+  right: -55px;
+  bottom: -75px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  opacity: .45;
+  pointer-events: none;
+}
+
+.activity-link {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.table-toolbar {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.table-search,
+.filter-button {
+  border-color: color-mix(in srgb, var(--line) 82%, var(--green) 18%);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(29, 51, 38, .025);
+}
+
+.proposal-table tbody tr {
+  transition:
+    background-color .16s ease,
+    box-shadow .16s ease;
+}
+
+.proposal-table tbody tr:hover {
+  background: color-mix(in srgb, var(--surface-soft) 72%, var(--green-soft));
+  box-shadow: inset 3px 0 0 var(--professional-green);
+}
+
+.stage-badge {
+  border: 1px solid transparent;
+  font-weight: 700;
+}
+
+.workflow-button {
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.app-footer {
+  opacity: .82;
+}
+
+@media (max-width: 900px) {
+  .welcome-row {
+    min-height: 0;
+  }
+
+  .welcome-row::after {
+    right: -50px;
+  }
+}
+
+@media (max-width: 680px) {
+  .welcome-row {
+    display: grid;
+  }
+
+  .welcome-actions {
+    width: 100%;
+  }
+
+  .welcome-actions .button {
+    flex: 1;
+  }
+
+  .stats-grid {
+    gap: 9px;
+  }
+
+  .stat-card {
+    min-height: 128px;
+  }
+
+  .command-hint {
+    min-width: 0;
+  }
+}
