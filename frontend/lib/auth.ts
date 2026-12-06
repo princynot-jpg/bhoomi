@@ -1,10 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-
-const apiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
-  "http://localhost:5000";
+import { getApiBaseUrl } from "@/lib/api";
 
 let accessToken: string | null = null;
 let currentUser: AuthUser | null = null;
@@ -61,7 +58,7 @@ export function useCurrentUser() {
 export function restoreSession(): Promise<AuthUser | null> {
   if (!sessionRestore) {
     sessionRestore = (async () => {
-      const response = await fetch(`${apiBaseUrl}/api/v1/auth/refresh`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
         method: "POST",
         credentials: "include",
       });
@@ -104,7 +101,7 @@ async function readSessionResponse(response: Response, fallbackMessage: string) 
 }
 
 export async function signIn(email: string, password: string) {
-  const response = await fetch(`${apiBaseUrl}/api/v1/auth/login`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -134,7 +131,7 @@ export type ProfileInput = {
 export async function updateProfile(input: ProfileInput) {
   if (!accessToken) throw new Error("Sign in to edit your profile.");
 
-  const response = await fetch(`${apiBaseUrl}/api/v1/users/me`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/users/me`, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -158,12 +155,22 @@ export async function updateProfile(input: ProfileInput) {
 }
 
 export async function signUp(input: RegistrationInput) {
-  const response = await fetch(`${apiBaseUrl}/api/v1/auth/register`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/auth/register`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch (cause) {
+    if (cause instanceof TypeError) {
+      throw new Error(
+        "Cannot reach the account service. Check that the API is running, its address is reachable from this phone, and its CORS settings allow this website.",
+      );
+    }
+    throw cause;
+  }
 
   const result = (await response.json()) as {
     success?: boolean;
@@ -179,7 +186,7 @@ export async function signUp(input: RegistrationInput) {
 async function usersRequest<T>(path: string, init?: RequestInit): Promise<T> {
   if (!accessToken) throw new Error("Sign in with an administrator account to review registrations.");
 
-  const response = await fetch(`${apiBaseUrl}/api/v1/users/${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/users/${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -218,7 +225,7 @@ export async function reviewPendingVerificationUser(
 }
 
 export async function signOut() {
-  const response = await fetch(`${apiBaseUrl}/api/v1/auth/logout`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
     method: "POST",
     credentials: "include",
   });

@@ -15,9 +15,27 @@ review and approve or reject pending registrations.
 
 1. Start MongoDB and the backend by following `../backend/README.md`.
 2. From this directory, run `npm install`.
-3. Copy `.env.example` to `.env.local` if the API is not at
-   `http://localhost:5000`; set `NEXT_PUBLIC_API_BASE_URL` to its base URL.
+3. By default, API requests use the current website hostname on port `5000`.
+   Set `NEXT_PUBLIC_API_BASE_URL` in `.env.local` if the API is hosted at a
+   different address.
 4. Run `npm run dev` and open `http://localhost:3000`.
+
+### Test from a phone on the same Wi-Fi
+
+Open the frontend on the phone using your computer's LAN IP, for example
+`http://192.168.1.20:3000` (find the address with `ipconfig`). The frontend
+will then contact the API at that same IP on port `5000`. Make sure the
+computer's firewall allows inbound connections to ports `3000` and `5000`, and
+add the exact frontend origin to `CORS_ORIGINS` in `backend/.env`, for example:
+
+```env
+CORS_ORIGINS=http://localhost:3000,http://192.168.1.20:3000
+```
+
+Replace the example IP with your computer's actual LAN IP and restart the
+backend after changing its environment. For production, set
+`NEXT_PUBLIC_API_BASE_URL` to the publicly reachable API URL and configure the
+backend's `CORS_ORIGINS` with the deployed frontend origin.
 
 The overview and theme switch can be explored without an API connection.
 Sign-in and account creation use the backend's `POST /api/v1/auth/login` and

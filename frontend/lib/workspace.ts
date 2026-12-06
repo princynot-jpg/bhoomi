@@ -1,8 +1,5 @@
 import { getAccessToken } from "@/lib/auth";
-
-const apiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
-  "http://localhost:5000";
+import { getApiBaseUrl } from "@/lib/api";
 
 export type WorkspaceParcelGeometry = {
   type: "Polygon" | "MultiPolygon";
@@ -30,7 +27,7 @@ async function workspaceRequest<T>(path: string, init?: RequestInit): Promise<T>
   const token = getAccessToken();
   if (!token) throw new Error("Sign in to access workspace records.");
 
-  const response = await fetch(`${apiBaseUrl}/api/v1/workspace/${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/workspace/${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
