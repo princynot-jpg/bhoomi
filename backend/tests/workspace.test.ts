@@ -14,6 +14,10 @@ describe("workspace record models", () => {
     });
 
     expect(parcel.status).toBe("Identified");
+    expect(parcel.houseNumber).toBeUndefined();
+    await expect(parcel.validate()).resolves.toBeUndefined();
+
+    parcel.houseNumber = "14/A";
     await expect(parcel.validate()).resolves.toBeUndefined();
   });
 

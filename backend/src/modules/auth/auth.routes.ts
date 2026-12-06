@@ -26,10 +26,9 @@ authRouter.post(
   asyncHandler(async (request, response) => {
     try {
       const result = await register(request.body);
-      response.cookie("refreshToken", result.refreshToken, cookieOptions);
       response.status(201).json({
         success: true,
-        data: { accessToken: result.accessToken, user: result.user },
+        data: { user: result.user },
       });
     } catch (error) {
       if (

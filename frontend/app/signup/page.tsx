@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, Eye, EyeOff, Leaf, LockKeyhole, Mail, MapPin, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, Clock3, Eye, EyeOff, Leaf, LockKeyhole, Mail, MapPin, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { getAllStates, getDistricts } from "india-state-district";
 import ThemeToggle from "@/components/theme-toggle";
@@ -128,7 +127,6 @@ function SignupSelect({
 }
 
 export default function SignupPage() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [position, setPosition] = useState("");
@@ -140,12 +138,26 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState("");
   const selectedState = indianStates.find((option) => option.name === state);
   const districts = selectedState ? getDistricts(selectedState.code) : [];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    const invalidField = event.currentTarget.querySelector<HTMLInputElement | HTMLSelectElement>(
+      "input:invalid, select:invalid",
+    );
+    if (invalidField) {
+      setError(invalidField.validationMessage);
+      invalidField.focus();
+      return;
+    }
+    if (name.trim().length < 2) {
+      setError("Please enter your full name.");
+      event.currentTarget.querySelector<HTMLInputElement>("#name")?.focus();
+      return;
+    }
     const officerPosition = position === "Other" ? otherPosition.trim() : position;
     if (!officerPosition) {
       setError("Please select or enter your position.");
@@ -162,8 +174,8 @@ export default function SignupPage() {
 
     setSubmitting(true);
     try {
-      await signUp({ name, email, password, position: officerPosition, state, district });
-      router.replace("/");
+      const user = await signUp({ name, email, password, position: officerPosition, state, district });
+      setRegisteredEmail(user.email);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create your account. Please try again.");
     } finally {
@@ -196,55 +208,72 @@ export default function SignupPage() {
         <div className="login-form-side">
           <div className="login-form-card">
             <Link className="login-back" href="/"><ArrowLeft size={14} /> Back to overview</Link>
-            <h2>Create your account<span>.</span></h2>
-            <p>Set up your Bhoomi Setu workspace profile.</p>
-            <form onSubmit={handleSubmit}>
-              <label className="login-label" htmlFor="name">Full name</label>
-              <div className="login-input-wrap"><UserRound size={16} /><input autoComplete="name" id="name" maxLength={120} minLength={2} onChange={(event) => setName(event.target.value)} placeholder="Your name" required value={name} /></div>
-              <label className="login-label signup-field-label" htmlFor="email">Work email</label>
-              <div className="login-input-wrap"><Mail size={16} /><input autoComplete="email" id="email" maxLength={254} onChange={(event) => setEmail(event.target.value)} placeholder="you@department.gov.in" required type="email" value={email} /></div>
-              <label className="login-label signup-field-label" htmlFor="position">Position / designation</label>
-              <div className="login-input-wrap"><BriefcaseBusiness size={16} /><select autoComplete="organization-title" id="position" onChange={(event) => setPosition(event.target.value)} required value={position}><option disabled value="">Select your position</option>{officerPositions.map((option) => <option key={option} value={option}>{option === "Other" ? "Other (enter position)" : option}</option>)}</select></div>
-              {position === "Other" && <div className="login-input-wrap signup-other-position"><BriefcaseBusiness size={16} /><input autoComplete="organization-title" aria-label="Enter your position" maxLength={160} onChange={(event) => setOtherPosition(event.target.value)} placeholder="Enter your position" required value={otherPosition} /></div>}
-              <div className="signup-field-row">
-                <div>
-                  <label className="login-label signup-field-label" htmlFor="state">State</label>
-                  <SignupSelect
-                    id="state"
-                    icon={MapPin}
-                    label="State"
-                    onChange={(value) => {
-                      setState(value);
-                      setDistrict("");
-                    }}
-                    options={indianStates.map((option) => option.name)}
-                    placeholder="Select state / UT"
-                    value={state}
-                  />
-                </div>
-                <div>
-                  <label className="login-label signup-field-label" htmlFor="district">District</label>
-                  <SignupSelect
-                    disabled={!selectedState}
-                    id="district"
-                    icon={MapPin}
-                    label="District"
-                    onChange={setDistrict}
-                    options={districts}
-                    placeholder={selectedState ? "Select district" : "Select a state first"}
-                    value={district}
-                  />
-                </div>
-              </div>
-              <label className="login-label signup-field-label" htmlFor="password">Password</label>
-              <div className="login-input-wrap"><LockKeyhole size={16} /><input autoComplete="new-password" id="password" maxLength={128} minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required type={showPassword ? "text" : "password"} value={password} /><button aria-label={showPassword ? "Hide password" : "Show password"} className="password-visibility" onClick={() => setShowPassword(!showPassword)} type="button">{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
-              <label className="login-label signup-field-label" htmlFor="confirm-password">Confirm password</label>
-              <div className="login-input-wrap"><LockKeyhole size={16} /><input autoComplete="new-password" id="confirm-password" maxLength={128} minLength={8} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" required type={showPassword ? "text" : "password"} value={confirmPassword} /></div>
-              {error && <p className="login-error" role="alert">{error}</p>}
-              <button className="button button-primary login-submit" disabled={submitting} type="submit">{submitting ? "Creating account…" : "Create account"} {!submitting && <ArrowRight size={15} />}</button>
-            </form>
-            <div className="login-security"><ShieldCheck size={15} /><span>Account access is secured and scoped to your role.</span></div>
-            <div className="login-demo-note">Already have an account? <Link href="/login">Sign in <ArrowRight size={12} /></Link></div>
+            {registeredEmail ? (
+              <section aria-labelledby="signup-verification-title" aria-live="polite" className="signup-verification">
+                <div className="signup-verification-status"><Clock3 aria-hidden="true" size={17} /><span>VERIFICATION PENDING</span></div>
+                <h2 id="signup-verification-title">Account created<span>.</span></h2>
+                <p>Your registration is awaiting administrator review. Your account is not verified yet, and workspace access remains blocked.</p>
+                <dl>
+                  <div><dt>Work email</dt><dd>{registeredEmail}</dd></div>
+                  <div><dt>Review checks</dt><dd>Name, designation, state and district</dd></div>
+                  <div><dt>Account status</dt><dd>Pending verification</dd></div>
+                </dl>
+                <p className="signup-verification-note">Once approved, sign in with your work email and password.</p>
+                <Link className="button button-primary login-submit" href="/login">Return to sign in <ArrowRight size={15} /></Link>
+              </section>
+            ) : (
+              <>
+                <h2>Create your account<span>.</span></h2>
+                <p>Set up your Bhoomi Setu workspace profile.</p>
+                <form noValidate onSubmit={handleSubmit}>
+                  <label className="login-label" htmlFor="name">Full name</label>
+                  <div className="login-input-wrap"><UserRound size={16} /><input autoComplete="name" id="name" maxLength={120} minLength={2} onChange={(event) => setName(event.target.value)} placeholder="Your name" required value={name} /></div>
+                  <label className="login-label signup-field-label" htmlFor="email">Work email</label>
+                  <div className="login-input-wrap"><Mail size={16} /><input autoComplete="email" id="email" maxLength={254} onChange={(event) => setEmail(event.target.value)} placeholder="you@department.gov.in" required type="email" value={email} /></div>
+                  <label className="login-label signup-field-label" htmlFor="position">Position / designation</label>
+                  <div className="login-input-wrap"><BriefcaseBusiness size={16} /><select autoComplete="organization-title" id="position" onChange={(event) => setPosition(event.target.value)} required value={position}><option disabled value="">Select your position</option>{officerPositions.map((option) => <option key={option} value={option}>{option === "Other" ? "Other (enter position)" : option}</option>)}</select></div>
+                  {position === "Other" && <div className="login-input-wrap signup-other-position"><BriefcaseBusiness size={16} /><input autoComplete="organization-title" aria-label="Enter your position" maxLength={160} onChange={(event) => setOtherPosition(event.target.value)} placeholder="Enter your position" required value={otherPosition} /></div>}
+                  <div className="signup-field-row">
+                    <div>
+                      <label className="login-label signup-field-label" htmlFor="state">State</label>
+                      <SignupSelect
+                        id="state"
+                        icon={MapPin}
+                        label="State"
+                        onChange={(value) => {
+                          setState(value);
+                          setDistrict("");
+                        }}
+                        options={indianStates.map((option) => option.name)}
+                        placeholder="Select state / UT"
+                        value={state}
+                      />
+                    </div>
+                    <div>
+                      <label className="login-label signup-field-label" htmlFor="district">District</label>
+                      <SignupSelect
+                        disabled={!selectedState}
+                        id="district"
+                        icon={MapPin}
+                        label="District"
+                        onChange={setDistrict}
+                        options={districts}
+                        placeholder={selectedState ? "Select district" : "Select a state first"}
+                        value={district}
+                      />
+                    </div>
+                  </div>
+                  <label className="login-label signup-field-label" htmlFor="password">Password</label>
+                  <div className="login-input-wrap"><LockKeyhole size={16} /><input autoComplete="new-password" id="password" maxLength={128} minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required type={showPassword ? "text" : "password"} value={password} /><button aria-label={showPassword ? "Hide password" : "Show password"} className="password-visibility" onClick={() => setShowPassword(!showPassword)} type="button">{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
+                  <label className="login-label signup-field-label" htmlFor="confirm-password">Confirm password</label>
+                  <div className="login-input-wrap"><LockKeyhole size={16} /><input autoComplete="new-password" id="confirm-password" maxLength={128} minLength={8} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" required type={showPassword ? "text" : "password"} value={confirmPassword} /></div>
+                  {error && <p className="login-error" role="alert">{error}</p>}
+                  <button className="button button-primary login-submit" disabled={submitting} type="submit">{submitting ? "Creating account…" : "Create account"} {!submitting && <ArrowRight size={15} />}</button>
+                </form>
+                <div className="login-security"><ShieldCheck size={15} /><span>Account access is secured and scoped to your role.</span></div>
+                <div className="login-demo-note">Already have an account? <Link href="/login">Sign in <ArrowRight size={12} /></Link></div>
+              </>
+            )}
           </div>
         </div>
       </section>

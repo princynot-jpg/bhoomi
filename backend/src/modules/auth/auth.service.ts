@@ -58,17 +58,22 @@ async function issueRefreshSession(userId: string): Promise<string> {
 function createSessionResponse(user: UserDocument) {
   return {
     accessToken: signAccessToken(user._id.toString()),
-    user: {
-      id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      ...(user.agency ? { agency: user.agency } : {}),
-      ...(user.position ? { position: user.position } : {}),
-      ...(user.state ? { state: user.state } : {}),
-      ...(user.district ? { district: user.district } : {}),
-      ...(user.avatarDataUrl ? { avatarDataUrl: user.avatarDataUrl } : {}),
-    },
+    user: serializeUser(user),
+  };
+}
+
+function serializeUser(user: UserDocument) {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    verificationStatus: user.verificationStatus ?? "verified",
+    ...(user.agency ? { agency: user.agency } : {}),
+    ...(user.position ? { position: user.position } : {}),
+    ...(user.state ? { state: user.state } : {}),
+    ...(user.district ? { district: user.district } : {}),
+    ...(user.avatarDataUrl ? { avatarDataUrl: user.avatarDataUrl } : {}),
   };
 }
 
@@ -83,16 +88,17 @@ export async function register(input: RegisterInput) {
     ...(input.position ? { position: input.position } : {}),
     state: input.state,
     district: input.district,
+    verificationStatus: "pending",
+    isActive: false,
   });
 
-  const refreshToken = await issueRefreshSession(user.id);
-  return { ...createSessionResponse(user), refreshToken };
+  return { user: serializeUser(user) };
 }
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email, isDeleted: false })
     .select("+passwordHash");
-  if (!user || !user.passwordHash || !user.isActive) {
+  if (!user || !user.passwordHash) {
     throw invalidCredentials();
   }
 
@@ -100,6 +106,14 @@ export async function login(input: LoginInput) {
   if (!passwordMatches) {
     throw invalidCredentials();
   }
+
+  if (user.verificationStatus === "pending") {
+    throw new AppError(403, "ACCOUNT_PENDING", "Your account is awaiting administrator verification.");
+  }
+  if (user.verificationStatus === "rejected") {
+    throw new AppError(403, "ACCOUNT_REJECTED", "Your account was not approved. Contact your workspace administrator.");
+  }
+  if (!user.isActive) throw invalidCredentials();
 
   const refreshToken = await issueRefreshSession(user.id);
   return { ...createSessionResponse(user), refreshToken };
@@ -140,7 +154,7 @@ export async function refresh(token: string) {
     isDeleted: false,
     isActive: true,
   });
-  if (!user) {
+  if (!user || user.verificationStatus === "pending" || user.verificationStatus === "rejected") {
     session.revokedAt = now;
     await session.save();
     throw new AppError(401, "TOKEN_INVALID", "Refresh token is invalid.");
@@ -188,7 +202,7 @@ export async function authenticateUser(userId: string) {
     isActive: true,
   });
 
-  if (!user) {
+  if (!user || user.verificationStatus === "pending" || user.verificationStatus === "rejected") {
     throw new AppError(401, "TOKEN_INVALID", "User session is no longer valid.");
   }
 

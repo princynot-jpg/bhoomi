@@ -4,6 +4,11 @@ const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
   "http://localhost:5000";
 
+export type WorkspaceParcelGeometry = {
+  type: "Polygon" | "MultiPolygon";
+  coordinates: number[][][] | number[][][][];
+};
+
 export type WorkspaceRecord = {
   _id: string;
   reference: string;
@@ -12,7 +17,13 @@ export type WorkspaceRecord = {
   state: string;
   status: string;
   updatedAt: string;
-  [field: string]: string | number;
+  ownerName?: string;
+  houseNumber?: string;
+  surveyNumber?: string;
+  areaHectares?: number;
+  areaHectaresSpatial?: number;
+  geometry?: WorkspaceParcelGeometry;
+  [field: string]: string | number | number[] | WorkspaceParcelGeometry | undefined;
 };
 
 async function workspaceRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -44,7 +55,10 @@ export async function listWorkspaceRecords(path: string) {
   return result.records;
 }
 
-export async function createWorkspaceRecord(path: string, record: Record<string, string | number>) {
+export async function createWorkspaceRecord(
+  path: string,
+  record: Record<string, string | number | WorkspaceParcelGeometry>,
+) {
   const result = await workspaceRequest<{ record: WorkspaceRecord }>(path, {
     method: "POST",
     body: JSON.stringify(record),

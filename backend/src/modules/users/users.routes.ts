@@ -1,6 +1,8 @@
 import { Router } from "express";
+import { Types } from "mongoose";
 import { z } from "zod";
 import { requireAuth } from "../../middleware/requireAuth.js";
+import { roleGuard } from "../../middleware/roleGuard.js";
 import { validateBody } from "../../middleware/validate.js";
 import { AppError } from "../../utils/AppError.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
@@ -18,6 +20,9 @@ const profileSchema = z.object({
       .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/, "Upload a valid profile image."),
     z.null(),
   ]),
+}).strict();
+const verificationDecisionSchema = z.object({
+  decision: z.enum(["verified", "rejected"]),
 }).strict();
 
 usersRouter.get(
@@ -42,6 +47,75 @@ usersRouter.patch(
     );
     if (!user) throw new AppError(404, "NOT_FOUND", "User profile was not found.");
     response.json({ success: true, data: { user } });
+  }),
+);
+
+usersRouter.get(
+  "/pending-verification",
+  requireAuth,
+  roleGuard("ADMIN"),
+  asyncHandler(async (_request, response) => {
+    const users = await User.find({ verificationStatus: "pending", isDeleted: false })
+      .select("_id name email position state district createdAt")
+      .sort({ createdAt: 1 })
+      .lean();
+    response.json({
+      success: true,
+      data: {
+        users: users.map((user) => ({
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          position: user.position,
+          state: user.state,
+          district: user.district,
+          createdAt: user.createdAt,
+        })),
+      },
+    });
+  }),
+);
+
+usersRouter.patch(
+  "/:id/verification",
+  requireAuth,
+  roleGuard("ADMIN"),
+  validateBody(verificationDecisionSchema),
+  asyncHandler(async (request, response) => {
+    const id = request.params.id;
+    if (!id || Array.isArray(id) || !Types.ObjectId.isValid(id)) {
+      throw new AppError(400, "INVALID_ID", "User ID is invalid.");
+    }
+
+    const { decision } = verificationDecisionSchema.parse(request.body);
+    const user = await User.findOneAndUpdate(
+      { _id: id, verificationStatus: "pending", isDeleted: false },
+      {
+        $set: {
+          verificationStatus: decision,
+          verificationReviewedAt: new Date(),
+          verificationReviewedBy: request.user?.id,
+          isActive: decision === "verified",
+        },
+      },
+      { new: true, runValidators: true },
+    ).select("_id name email verificationStatus");
+
+    if (!user) {
+      throw new AppError(404, "NOT_FOUND", "Pending verification request was not found.");
+    }
+
+    response.json({
+      success: true,
+      data: {
+        user: {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          verificationStatus: user.verificationStatus,
+        },
+      },
+    });
   }),
 );
 

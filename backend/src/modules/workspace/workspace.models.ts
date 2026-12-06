@@ -21,6 +21,7 @@ export interface LandParcelData extends LocationFields, SpatialFields {
   reference: string;
   project: string;
   surveyNumber: string;
+  houseNumber?: string;
   ownerName: string;
   areaHectares: number;
   status: "Identified" | "Verified" | "Under acquisition" | "Possession";
@@ -73,6 +74,7 @@ const landParcelSchema = new Schema<LandParcelData>(
     reference: { type: String, required: true, trim: true, maxlength: 40 },
     project: { type: String, required: true, trim: true, maxlength: 160 },
     surveyNumber: { type: String, required: true, trim: true, maxlength: 80 },
+    houseNumber: { type: String, trim: true, maxlength: 40 },
     ownerName: { type: String, required: true, trim: true, maxlength: 120 },
     areaHectares: { type: Number, required: true, min: 0.01, max: 1_000_000 },
     status: {

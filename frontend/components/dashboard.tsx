@@ -21,6 +21,7 @@ import {
   GanttChart,
   GitBranch,
   Grid2X2,
+  LandPlot,
   LogOut,
   Map,
   MapPinned,
@@ -33,6 +34,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sprout,
+  ShieldCheck,
   Users,
   UserRound,
   X,
@@ -42,11 +44,21 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import ThemeToggle from "@/components/theme-toggle";
 import GisMap from "@/components/ui/gis-map";
-import { restoreSession, signOut, updateProfile, useCurrentUser, type AuthUser } from "@/lib/auth";
+import {
+  listPendingVerificationUsers,
+  restoreSession,
+  reviewPendingVerificationUser,
+  signOut,
+  updateProfile,
+  useCurrentUser,
+  type AuthUser,
+  type PendingVerificationUser,
+} from "@/lib/auth";
 import {
   createWorkspaceRecord,
   listWorkspaceRecords,
   updateWorkspaceRecordStatus,
+  type WorkspaceParcelGeometry,
   type WorkspaceRecord,
 } from "@/lib/workspace";
 
@@ -190,14 +202,11 @@ const modulePreviews: Record<string, { icon: typeof Map; description: string; ne
 
 function BrandMark() {
   return (
-    <div aria-label="Bhoomi Setu" className="brand-mark">
-      <div className="brand-symbol">
-        <span />
-        <span />
-        <span />
-        <span />
-      </div>
-      <span className="brand-name">Bhoomi Setu</span>
+    <div className="brand-mark">
+      <span aria-hidden="true" className="brand-symbol">
+        <LandPlot size={21} strokeWidth={2.2} />
+      </span>
+      <span className="brand-name">Bhoomi <span>Setu</span></span>
     </div>
   );
 }
@@ -223,6 +232,9 @@ function Sidebar({
   const [signingOut, setSigningOut] = useState(false);
   const user = useCurrentUser();
   const workspaceMenuRef = useRef<HTMLDivElement>(null);
+  const visibleNavigation = user?.role === "ADMIN"
+    ? [...navigation, { label: "Account verification", icon: ShieldCheck }]
+    : navigation;
 
   useEffect(() => {
     if (!open) return;
@@ -315,7 +327,7 @@ function Sidebar({
 
         <div className="nav-label">WORKSPACE</div>
         <nav aria-label="Main navigation" className="main-nav">
-          {navigation.map(({ label, icon: Icon, count }) => (
+          {visibleNavigation.map(({ label, icon: Icon, count }) => (
             <button
               aria-current={active === label ? "page" : undefined}
               className={`nav-item ${active === label ? "nav-item-active" : ""}`}
@@ -613,8 +625,10 @@ const resourceConfig = {
       { name: "reference", label: "Parcel reference", placeholder: "LP-2026-001" },
       { name: "project", label: "Project", placeholder: "Project name" },
       { name: "surveyNumber", label: "Survey number", placeholder: "Survey number" },
+      { name: "houseNumber", label: "House number", placeholder: "House or building number", optional: true },
       { name: "ownerName", label: "Landowner", placeholder: "Landowner name" },
       { name: "areaHectares", label: "Area (hectares)", placeholder: "0.00", type: "number" },
+      { name: "geometry", label: "Parcel boundary (GeoJSON)", type: "file", optional: true },
     ],
   },
   Compensation: {
@@ -644,6 +658,144 @@ const resourceConfig = {
   },
 } as const;
 
+const sampleWorkspaceRecords: Record<keyof typeof resourceConfig, WorkspaceRecord[]> = {
+  "Land parcels": [
+    {
+      _id: "sample-parcel-001",
+      reference: "LP-DEMO-001",
+      project: "NH-130 · Ambikapur Bypass",
+      district: "Surguja",
+      state: "Chhattisgarh",
+      status: "Verified",
+      updatedAt: "2026-01-15T10:00:00.000Z",
+      surveyNumber: "112/3",
+      houseNumber: "D-11",
+      ownerName: "Sample landholder A",
+      areaHectares: 0.84,
+    },
+    {
+      _id: "sample-parcel-002",
+      reference: "LP-DEMO-002",
+      project: "Korba–Champa Rail Link",
+      district: "Korba",
+      state: "Chhattisgarh",
+      status: "Under acquisition",
+      updatedAt: "2026-01-14T10:00:00.000Z",
+      surveyNumber: "48/2A",
+      houseNumber: "C-07",
+      ownerName: "Sample landholder B",
+      areaHectares: 1.26,
+    },
+    {
+      _id: "sample-parcel-003",
+      reference: "LP-DEMO-003",
+      project: "Raipur Outer Ring Road · P2",
+      district: "Raipur",
+      state: "Chhattisgarh",
+      status: "Identified",
+      updatedAt: "2026-01-13T10:00:00.000Z",
+      surveyNumber: "219/1",
+      houseNumber: "R-03",
+      ownerName: "Sample landholder C",
+      areaHectares: 0.57,
+    },
+  ],
+  Compensation: [
+    {
+      _id: "sample-compensation-001",
+      reference: "CA-DEMO-001",
+      project: "NH-130 · Ambikapur Bypass",
+      district: "Surguja",
+      state: "Chhattisgarh",
+      status: "Partially paid",
+      updatedAt: "2026-01-15T10:00:00.000Z",
+      parcelReference: "LP-DEMO-001",
+      recipient: "Sample recipient A",
+      awardAmount: 1250000,
+      paidAmount: 750000,
+    },
+    {
+      _id: "sample-compensation-002",
+      reference: "CA-DEMO-002",
+      project: "Korba–Champa Rail Link",
+      district: "Korba",
+      state: "Chhattisgarh",
+      status: "Approved",
+      updatedAt: "2026-01-14T10:00:00.000Z",
+      parcelReference: "LP-DEMO-002",
+      recipient: "Sample recipient B",
+      awardAmount: 1840000,
+      paidAmount: 0,
+    },
+    {
+      _id: "sample-compensation-003",
+      reference: "CA-DEMO-003",
+      project: "Raipur Outer Ring Road · P2",
+      district: "Raipur",
+      state: "Chhattisgarh",
+      status: "Paid",
+      updatedAt: "2026-01-13T10:00:00.000Z",
+      parcelReference: "LP-DEMO-003",
+      recipient: "Sample recipient C",
+      awardAmount: 960000,
+      paidAmount: 960000,
+    },
+  ],
+  Rehabilitation: [
+    {
+      _id: "sample-rehabilitation-001",
+      reference: "RR-DEMO-001",
+      project: "NH-130 · Ambikapur Bypass",
+      district: "Surguja",
+      state: "Chhattisgarh",
+      status: "Eligible",
+      updatedAt: "2026-01-15T10:00:00.000Z",
+      familyName: "Sample household A",
+      affectedMembers: 4,
+      entitlement: "Residential plot and transition support",
+    },
+    {
+      _id: "sample-rehabilitation-002",
+      reference: "RR-DEMO-002",
+      project: "Korba–Champa Rail Link",
+      district: "Korba",
+      state: "Chhattisgarh",
+      status: "Support in progress",
+      updatedAt: "2026-01-14T10:00:00.000Z",
+      familyName: "Sample household B",
+      affectedMembers: 3,
+      entitlement: "Livelihood assistance",
+    },
+    {
+      _id: "sample-rehabilitation-003",
+      reference: "RR-DEMO-003",
+      project: "Raipur Outer Ring Road · P2",
+      district: "Raipur",
+      state: "Chhattisgarh",
+      status: "Verification",
+      updatedAt: "2026-01-13T10:00:00.000Z",
+      familyName: "Sample household C",
+      affectedMembers: 5,
+      entitlement: "Housing and relocation assistance",
+    },
+  ],
+};
+
+function isWorkspaceParcelGeometry(value: unknown): value is WorkspaceParcelGeometry {
+  return typeof value === "object" && value !== null && "type" in value &&
+    (value.type === "Polygon" || value.type === "MultiPolygon") &&
+    "coordinates" in value && Array.isArray(value.coordinates);
+}
+
+function parseWorkspaceParcelGeometry(value: unknown): WorkspaceParcelGeometry {
+  const geometry = typeof value === "object" && value !== null && "type" in value &&
+    value.type === "Feature" && "geometry" in value ? value.geometry : value;
+  if (!isWorkspaceParcelGeometry(geometry)) {
+    throw new Error("Boundary file must contain a GeoJSON Polygon or MultiPolygon.");
+  }
+  return geometry;
+}
+
 function isResourceModule(title: string): title is keyof typeof resourceConfig {
   return Object.hasOwn(resourceConfig, title);
 }
@@ -655,6 +807,8 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const isShowingSamples = !loading && !error && records.length === 0;
+  const displayedRecords = isShowingSamples ? sampleWorkspaceRecords[title] : records;
 
   async function loadRecords() {
     setLoading(true);
@@ -677,9 +831,15 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
     setSaving(true);
     setError("");
     const form = new FormData(event.currentTarget);
-    const record: Record<string, string | number> = {};
+    const record: Record<string, string | number | WorkspaceParcelGeometry> = {};
     for (const [name, value] of form.entries()) {
       const field = config.fields.find((candidate) => candidate.name === name);
+      if (field && "type" in field && field.type === "file") {
+        if (!(value instanceof File) || value.size === 0) continue;
+        record.geometry = parseWorkspaceParcelGeometry(JSON.parse(await value.text()) as unknown);
+        continue;
+      }
+      if (field && "optional" in field && field.optional && !String(value).trim()) continue;
       if (field && "type" in field && field.type === "number") record[name] = Number(value);
       else record[name] = String(value).trim();
     }
@@ -708,9 +868,11 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
     <section className="surface resource-module">
       <div className="resource-heading">
         <div className="section-heading">
-          <div className="section-kicker">LIVE WORKSPACE RECORDS</div>
+          <div className="section-kicker">{isShowingSamples ? "ILLUSTRATIVE SAMPLE DATA" : "LIVE WORKSPACE RECORDS"}</div>
           <h2>{title}<span>.</span></h2>
-          <p>Records are saved to the backend and scoped to your assigned district.</p>
+          <p>{isShowingSamples
+            ? "These examples are for preview only and are not saved to your workspace."
+            : "Records are saved to the backend and scoped to your assigned district."}</p>
         </div>
         <button className="button button-primary" onClick={() => setShowForm((current) => !current)}><Plus size={15} /> Add {config.noun}</button>
       </div>
@@ -724,11 +886,12 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
               <label className="modal-label" key={field.name}>
                 {field.label}
                 <input
+                  accept={"type" in field && field.type === "file" ? ".geojson,application/geo+json,application/json" : undefined}
                   max={"type" in field && field.type === "number" ? "1000000000000" : undefined}
                   min={"type" in field && field.type === "number" ? (field.name === "areaHectares" || field.name === "affectedMembers" ? "1" : "0") : undefined}
                   name={field.name}
-                  placeholder={field.placeholder}
-                  required
+                  placeholder={"placeholder" in field ? field.placeholder : undefined}
+                  required={!("optional" in field && field.optional)}
                   step={"type" in field && field.type === "number" && field.name !== "affectedMembers" ? "any" : undefined}
                   type={"type" in field ? field.type : "text"}
                 />
@@ -744,29 +907,32 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
 
       {loading ? (
         <p className="resource-state">Loading workspace records…</p>
-      ) : records.length === 0 ? (
+      ) : displayedRecords.length === 0 ? (
         <div className="resource-state"><strong>No {title.toLowerCase()} records yet</strong><span>Add a record to start tracking this workflow.</span></div>
       ) : (
         <div className="resource-records">
-          {records.map((record) => (
+          {displayedRecords.map((record) => {
+            const isSampleRecord = record._id.startsWith("sample-");
+            return (
             <article className="resource-record" key={record._id}>
               <div className="resource-record-main">
-                <div className="section-kicker">{record.reference} <span className="eyebrow-line" /> {record.district}, {record.state}</div>
+                <div className="section-kicker">{record.reference} <span className="eyebrow-line" /> {record.district}, {record.state}{isSampleRecord && <span className="resource-demo-badge">SAMPLE</span>}</div>
                 <strong>{record.project}</strong>
                 <span>{title === "Land parcels"
-                  ? `${record.surveyNumber} · ${record.ownerName} · ${record.areaHectares} ha`
+                  ? `${record.surveyNumber} · House ${record.houseNumber || "not recorded"} · ${record.ownerName} · ${record.areaHectares} ha`
                   : title === "Compensation"
                     ? `${record.recipient} · Parcel ${record.parcelReference} · ₹${Number(record.paidAmount).toLocaleString("en-IN")} / ₹${Number(record.awardAmount).toLocaleString("en-IN")}`
                     : `${record.familyName} · ${record.affectedMembers} members · ${record.entitlement}`}</span>
               </div>
               <label className="resource-status-label">
                 <span>Status</span>
-                <select aria-label={`Status for ${record.reference}`} onChange={(event) => void changeStatus(record, event.target.value)} value={record.status}>
+                <select aria-label={`Status for ${record.reference}`} disabled={isSampleRecord} onChange={(event) => void changeStatus(record, event.target.value)} value={record.status}>
                   {config.statuses.map((status) => <option key={status}>{status}</option>)}
                 </select>
               </label>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
@@ -811,6 +977,8 @@ function getWorkflowStage(stage: string) {
 }
 
 function WorkflowStages({ stages, currentStage }: { stages: string[]; currentStage: number }) {
+  const [selectedStage, setSelectedStage] = useState<number | null>(null);
+
   return (
     <div aria-label="Project stages" className="workflow-track-scroll">
       <ol className="workflow-track">
@@ -819,8 +987,15 @@ function WorkflowStages({ stages, currentStage }: { stages: string[]; currentSta
           const stageClass = index < currentStage ? "workflow-stage-complete" : index === currentStage ? "workflow-stage-current" : "";
           return (
             <li className={`workflow-track-stage ${stageClass}`} key={stage}>
-              <span className="workflow-track-label">{stage}</span>
-              <small>{status}</small>
+              <button
+                aria-pressed={selectedStage === index}
+                className={`workflow-track-button ${selectedStage === index ? "workflow-stage-selected" : ""}`}
+                onClick={() => setSelectedStage(index)}
+                type="button"
+              >
+                <span className="workflow-track-label">{stage}</span>
+                <small>{status}</small>
+              </button>
             </li>
           );
         })}
@@ -866,7 +1041,7 @@ function ProjectWorkflowPage() {
         <div><span>CURRENT STAGE</span><strong>{stages[getWorkflowStage(proposal.stage)]}</strong></div>
         <div><span>PROGRESS</span><strong>{proposal.progress}%</strong></div>
       </div>
-      <WorkflowStages stages={stages} currentStage={getWorkflowStage(proposal.stage)} />
+      <WorkflowStages key={proposal.id} stages={stages} currentStage={getWorkflowStage(proposal.stage)} />
       <p className="workflow-demo-note">Workflow stages shown for the illustrative project register.</p>
     </section>
   );
@@ -893,6 +1068,87 @@ function ModulePreview({
         <button className="button button-secondary" onClick={onOverview}>Return to overview <ArrowRight size={14} /></button>
       </div>
       <span className="module-preview-watermark">BH</span>
+    </section>
+  );
+}
+
+function AccountVerificationModule() {
+  const [accounts, setAccounts] = useState<PendingVerificationUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listPendingVerificationUsers()
+      .then((pendingAccounts) => {
+        if (!cancelled) setAccounts(pendingAccounts);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load pending registrations.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function reviewAccount(id: string, decision: "verified" | "rejected") {
+    setReviewingId(id);
+    setError("");
+    setNotice("");
+    try {
+      await reviewPendingVerificationUser(id, decision);
+      setAccounts((current) => current.filter((account) => account.id !== id));
+      setNotice(decision === "verified"
+        ? "Account approved. The user can now sign in."
+        : "Account rejected. Workspace access remains blocked.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update account verification.");
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  return (
+    <section className="surface resource-module">
+      <div className="resource-heading">
+        <div className="section-heading">
+          <div className="section-kicker">ADMINISTRATOR REVIEW</div>
+          <h2>Account verification<span>.</span></h2>
+          <p>Check each registration against authorized records before granting workspace access.</p>
+        </div>
+      </div>
+      {error && <p className="resource-error" role="alert">{error}</p>}
+      {notice && <p className="verification-notice" role="status">{notice}</p>}
+      {loading ? (
+        <p aria-live="polite" className="resource-state">Loading pending registrations…</p>
+      ) : accounts.length === 0 ? (
+        <div aria-live="polite" className="resource-state"><strong>No pending registrations</strong><span>New account requests will appear here for review.</span></div>
+      ) : (
+        <div className="verification-accounts">
+          {accounts.map((account) => (
+            <article className="verification-account" key={account.id}>
+              <div className="resource-record-main">
+                <div className="section-kicker">{account.email}<span className="eyebrow-line" />{account.district}, {account.state}</div>
+                <strong>{account.name}</strong>
+                <span>{account.position || "Position not provided"} · Submitted {new Date(account.createdAt).toLocaleDateString("en-IN")}</span>
+              </div>
+              <div className="verification-actions">
+                <button className="button button-secondary" disabled={reviewingId !== null} onClick={() => void reviewAccount(account.id, "rejected")} type="button">
+                  {reviewingId === account.id ? "Updating…" : "Reject"}
+                </button>
+                <button className="button button-primary" disabled={reviewingId !== null} onClick={() => void reviewAccount(account.id, "verified")} type="button">
+                  {reviewingId === account.id ? "Updating…" : "Approve"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -962,6 +1218,7 @@ function PersonalProfile({
         <div><dt>Email address</dt><dd>{user.email}</dd></div>
         <div><dt>Designation</dt><dd>{user.position || "Not provided"}</dd></div>
         <div><dt>Account role</dt><dd>{user.role}</dd></div>
+        <div><dt>Account verification</dt><dd><span className={`account-verification-badge verification-${user.verificationStatus}`}>{user.verificationStatus}</span></dd></div>
         <div><dt>State</dt><dd>{user.state || "Not provided"}</dd></div>
         <div><dt>District</dt><dd>{user.district || "Not provided"}</dd></div>
       </dl>
@@ -973,6 +1230,8 @@ export default function Dashboard() {
   const [activeNav, setActiveNav] = useState("Overview");
   const [workspace, setWorkspace] = useState(workspaces[0]);
   const [search, setSearch] = useState("");
+  const [searchDialogOpen, setSearchDialogOpen] = useState(false);
+  const [searchFocusRequested, setSearchFocusRequested] = useState(false);
   const [stageFilter, setStageFilter] = useState("All stages");
   const [showFilters, setShowFilters] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
@@ -985,7 +1244,47 @@ export default function Dashboard() {
   const [authRetry, setAuthRetry] = useState(0);
   const [mapFullscreen, setMapFullscreen] = useState(false);
   const mapCardRef = useRef<HTMLElement>(null);
+  const proposalSearchRef = useRef<HTMLInputElement>(null);
+  const notificationWrapRef = useRef<HTMLDivElement>(null);
   const user = useCurrentUser();
+
+  useEffect(() => {
+    if (!searchFocusRequested) return;
+    const input = proposalSearchRef.current;
+    if (!input) return;
+
+    input.scrollIntoView({ behavior: "smooth", block: "center" });
+    input.focus({ preventScroll: true });
+    setSearchFocusRequested(false);
+  }, [activeNav, searchFocusRequested]);
+
+  useEffect(() => {
+    const handleSearchShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchDialogOpen(true);
+      } else if (event.key === "Escape") {
+        setSearchDialogOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleSearchShortcut);
+    return () => document.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !notificationWrapRef.current?.contains(target)) {
+        setNotificationsOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
+  }, [notificationsOpen]);
 
   useEffect(() => {
     const handleFullscreenChange = () => setMapFullscreen(document.fullscreenElement === mapCardRef.current);
@@ -1036,6 +1335,7 @@ export default function Dashboard() {
     }),
     [search, stageFilter, workspaceProposals],
   );
+  const searchResults = search.trim() ? filteredProposals : workspaceProposals;
 
   function exportReport() {
     const rows = [
@@ -1078,11 +1378,35 @@ export default function Dashboard() {
           <button aria-label="Open navigation" className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)}><Menu size={19} /></button>
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{activeNav}</strong></div>
           <div className="topbar-actions">
-            <div className="command-hint"><Search size={15} /><span>Search anything...</span><kbd><Command size={11} /> K</kbd></div>
+            <button
+              aria-label="Search anything"
+              className="command-hint"
+              onClick={() => {
+                setSearchDialogOpen(true);
+                setNotificationsOpen(false);
+              }}
+              type="button"
+            >
+              <Search size={15} /><span>Search anything...</span><kbd><Command size={11} /> K</kbd>
+            </button>
             <ThemeToggle />
-            <div className="notification-wrap">
-              <button aria-label="Notifications" className="icon-button notification-button" onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={17} /><span /></button>
-              {notificationsOpen && <div className="notification-popover"><strong>You’re all caught up</strong><span>New updates will appear here.</span></div>}
+            <div className="notification-wrap" ref={notificationWrapRef}>
+              <button
+                aria-controls="notification-popover"
+                aria-expanded={notificationsOpen}
+                aria-label="Notifications"
+                className="icon-button notification-button"
+                onClick={() => setNotificationsOpen((open) => !open)}
+                type="button"
+              >
+                <Bell size={17} /><span />
+              </button>
+              {notificationsOpen && (
+                <div className="notification-popover" id="notification-popover">
+                  <button aria-label="Close notifications" className="notification-close" onClick={() => setNotificationsOpen(false)} type="button"><X size={14} /></button>
+                  <strong>You’re all caught up</strong><span>New updates will appear here.</span>
+                </div>
+              )}
             </div>
             <div className="topbar-divider" />
             <span className="topbar-date">{workspace.scope === "National" ? "INDIA · DEMO" : `${workspace.district ?? "CHHATTISGARH"} · ${workspace.scope.toUpperCase()}`}</span>
@@ -1153,7 +1477,7 @@ export default function Dashboard() {
               {activeNav === "Overview" && <button className="view-all-button" onClick={() => setActiveNav("Proposals")}>View all proposals <ArrowRight size={14} /></button>}
             </div>
             <div className="table-toolbar">
-              <label className="table-search"><Search size={15} /><input aria-label="Search proposals" onChange={(event) => setSearch(event.target.value)} placeholder="Find a project, district or ID..." value={search} /><kbd>⌘ K</kbd></label>
+              <label className="table-search"><Search size={15} /><input aria-label="Search proposals" onChange={(event) => setSearch(event.target.value)} placeholder="Find a project, district or ID..." ref={proposalSearchRef} value={search} /><kbd>⌘ K</kbd></label>
               <div className="toolbar-controls">
                 <button className={`filter-button ${showFilters ? "filter-active" : ""}`} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={15} /> Filters{stageFilter !== "All stages" && <i />}</button>
                 <button className="filter-button filter-short" onClick={exportReport}><Download size={15} /><span>Export</span></button>
@@ -1180,6 +1504,8 @@ export default function Dashboard() {
 
           {activeNav === "Project workflow" && <ProjectWorkflowPage />}
 
+          {activeNav === "Account verification" && user?.role === "ADMIN" && <AccountVerificationModule />}
+
           {activeNav === "My profile" && (
             <PersonalProfile
               user={user}
@@ -1190,7 +1516,7 @@ export default function Dashboard() {
             />
           )}
 
-          {activeNav !== "Overview" && activeNav !== "Proposals" && activeNav !== "Project workflow" && activeNav !== "My profile" && !isResourceModule(activeNav) && (
+          {activeNav !== "Overview" && activeNav !== "Proposals" && activeNav !== "Project workflow" && activeNav !== "My profile" && activeNav !== "Account verification" && !isResourceModule(activeNav) && (
             <ModulePreview title={activeNav} onOverview={() => setActiveNav("Overview")} />
           )}
 
@@ -1198,6 +1524,43 @@ export default function Dashboard() {
         </div>
       </main>
 
+      {searchDialogOpen && (
+        <div className="search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchDialogOpen(false); }}>
+          <section aria-label="Workspace search" aria-modal="true" className="search-dialog" role="dialog">
+            <button aria-label="Close search" className="icon-button modal-close" onClick={() => setSearchDialogOpen(false)} type="button"><X size={17} /></button>
+            <span className="modal-kicker">WORKSPACE SEARCH</span>
+            <p>Find proposals by project, district, agency or reference.</p>
+            <label className="global-search-field">
+              <Search aria-hidden="true" size={17} />
+              <input
+                autoFocus
+                aria-label="Search projects, districts or references"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Type a project, district or ID..."
+                value={search}
+              />
+            </label>
+            <div aria-label="Search results" className="global-search-results">
+              {searchResults.length > 0 ? searchResults.map((proposal) => (
+                <button
+                  className="global-search-result"
+                  key={proposal.id}
+                  onClick={() => {
+                    setSearch(proposal.title);
+                    setActiveNav("Proposals");
+                    setSearchFocusRequested(true);
+                    setSearchDialogOpen(false);
+                  }}
+                  type="button"
+                >
+                  <span><strong>{proposal.title}</strong><small>{proposal.id} · {proposal.district}</small></span>
+                  <ArrowUpRight aria-hidden="true" size={16} />
+                </button>
+              )) : <p className="global-search-empty">No proposals match that search.</p>}
+            </div>
+          </section>
+        </div>
+      )}
       {showCreate && <CreateProposalModal onClose={() => setShowCreate(false)} />}
       {workflowProposal && <ProjectWorkflowDialog proposal={workflowProposal} onClose={() => setWorkflowProposal(null)} />}
       {profileEditorOpen && user && (

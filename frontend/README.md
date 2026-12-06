@@ -1,9 +1,15 @@
 # Bhoomi Setu frontend
 
 A responsive Next.js dashboard for the National Land Acquisition & Management
-System. The overview currently uses clearly labeled sample proposal and
-dashboard data; proposal, parcel, compensation, and reporting APIs are not
-implemented by the backend yet.
+System. The overview uses sample proposal and dashboard data. Signed-in parcel,
+compensation, and rehabilitation records are served by the backend; when one
+of these sections has no saved records, clearly labeled illustrative examples
+are shown without being persisted.
+New signups remain pending and cannot access the workspace until an
+administrator reviews their name, designation, state, and district against
+authorized records. No external personnel-verification service is connected.
+An administrator account must be provisioned through a trusted process to
+review and approve or reject pending registrations.
 
 ## Run locally
 
@@ -20,6 +26,13 @@ memory, and credentialed requests accept the HttpOnly refresh cookie. Signed-in
 users can sign out from the profile area at the bottom of the dashboard
 sidebar. Select the profile avatar to edit the account name, position, location,
 and display photo. The backend must allow the frontend origin in `CORS_ORIGINS`.
+Map parcel details use authenticated workspace records for saved GeoJSON
+boundaries; owner and house-number information is never inferred from satellite
+imagery. Taps without a saved boundary show clearly labeled illustrative demo
+values that are not tied to the clicked location or a real property. To add a
+mapped parcel, draw and export its boundary from the map, then attach that
+GeoJSON file when creating the parcel record. Clicking inside a saved boundary
+opens its recorded details.
 
 The theme picker includes Sage, Midnight, Ocean, Terracotta and Lavender
 palettes. It follows the operating-system light/dark preference initially and

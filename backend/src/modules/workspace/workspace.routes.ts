@@ -22,6 +22,7 @@ const parcelSchema = z.object({
   reference: recordText(40),
   project: recordText(160),
   surveyNumber: recordText(80),
+  houseNumber: z.string().trim().max(40).optional(),
   ownerName: recordText(120),
   areaHectares: z.number().positive().max(1_000_000),
   status: z.enum(parcelStatuses).default("Identified"),

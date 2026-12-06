@@ -49,6 +49,20 @@ describe("backend API foundation", () => {
     expect(response.body.error.code).toBe("TOKEN_INVALID");
   });
 
+  it("requires authentication to view pending account registrations", async () => {
+    const response = await request(app).get("/api/v1/users/pending-verification");
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("TOKEN_INVALID");
+  });
+
+  it("requires authentication to review an account registration", async () => {
+    const response = await request(app)
+      .patch("/api/v1/users/507f1f77bcf86cd799439011/verification")
+      .send({ decision: "verified" });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("TOKEN_INVALID");
+  });
+
   it("rejects refresh requests without a refresh cookie", async () => {
     const response = await request(app).post("/api/v1/auth/refresh");
     expect(response.status).toBe(401);

@@ -16,10 +16,21 @@ export type AuthUser = {
   name: string;
   email: string;
   role: string;
+  verificationStatus: "pending" | "verified" | "rejected";
   position?: string;
   state?: string;
   district?: string;
   avatarDataUrl?: string | null;
+};
+
+export type PendingVerificationUser = {
+  id: string;
+  name: string;
+  email: string;
+  position?: string;
+  state?: string;
+  district?: string;
+  createdAt: string;
 };
 
 function notifyAuthListeners() {
@@ -154,7 +165,56 @@ export async function signUp(input: RegistrationInput) {
     body: JSON.stringify(input),
   });
 
-  return readSessionResponse(response, "Unable to create your account. Please try again.");
+  const result = (await response.json()) as {
+    success?: boolean;
+    data?: { user: AuthUser };
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success || !result.data?.user) {
+    throw new Error(result.error?.message ?? "Unable to create your account. Please try again.");
+  }
+  return result.data.user;
+}
+
+async function usersRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!accessToken) throw new Error("Sign in with an administrator account to review registrations.");
+
+  const response = await fetch(`${apiBaseUrl}/api/v1/users/${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const result = (await response.json()) as {
+    success?: boolean;
+    data?: T;
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success || result.data === undefined) {
+    throw new Error(result.error?.message ?? "Unable to review account verification.");
+  }
+  return result.data;
+}
+
+export async function listPendingVerificationUsers() {
+  const result = await usersRequest<{ users: PendingVerificationUser[] }>("pending-verification");
+  return result.users;
+}
+
+export async function reviewPendingVerificationUser(
+  id: string,
+  decision: "verified" | "rejected",
+) {
+  const result = await usersRequest<{ user: Pick<AuthUser, "id" | "name" | "email" | "verificationStatus"> }>(
+    `${encodeURIComponent(id)}/verification`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ decision }),
+    },
+  );
+  return result.user;
 }
 
 export async function signOut() {

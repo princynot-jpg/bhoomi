@@ -37,8 +37,9 @@ After installing backend packages, start the backend and start the
 - `nlams_api_request` — sends GET, POST, or PATCH requests to `/api/v1` routes
   (and the two health routes), returning status and response body.
 
-Login/register access tokens and refresh cookies are retained in memory by that
-MCP process for follow-up requests. Restart the MCP server to clear them.
+Login access tokens and refresh cookies are retained in memory by that MCP
+process for follow-up requests. Signup creates a pending account without an
+authenticated session. Restart the MCP server to clear retained credentials.
 The MCP target accepts only `localhost`, `127.0.0.1`, or `::1`, and requests
 cannot be redirected to external hosts. Set `MCP_API_BASE_URL` to another
 loopback port if the API is not running on port `5000`.
@@ -74,6 +75,8 @@ VS Code after configuring MongoDB.
 | POST | `/api/v1/auth/logout` | Revoke the refresh session |
 | GET | `/api/v1/users/me` | Return the authenticated user's profile |
 | PATCH | `/api/v1/users/me` | Update the authenticated user's profile and profile photo |
+| GET | `/api/v1/users/pending-verification` | List pending accounts for administrators |
+| PATCH | `/api/v1/users/:id/verification` | Approve or reject a pending account |
 | GET, POST | `/api/v1/workspace/land-parcels` | List or register land parcels |
 | PATCH | `/api/v1/workspace/land-parcels/:id/status` | Update a parcel's acquisition status |
 | GET, POST | `/api/v1/workspace/compensation` | List or register compensation awards |
@@ -81,10 +84,16 @@ VS Code after configuring MongoDB.
 | GET, POST | `/api/v1/workspace/rehabilitation` | List or register rehabilitation cases |
 | PATCH | `/api/v1/workspace/rehabilitation/:id/status` | Update a rehabilitation status |
 
-The access token is returned in the response body and should be held in memory by
-the frontend. The refresh token is an HttpOnly, SameSite=Strict cookie. Signup
-does not accept a role; privileged roles need a future trusted provisioning
-workflow. Passwords require at least 8 characters and are hashed with bcrypt.
+Login returns an access token in the response body and an HttpOnly,
+SameSite=Strict refresh cookie. Public signup does not accept a role and creates
+an inactive account with `verificationStatus: "pending"`; it does not issue a
+session. Administrators must review the submitted name, designation, state, and
+district against authorized records before approving or rejecting the account.
+Approval activates the account; rejection keeps access blocked. No external
+staff directory or automatic identity-check API is currently integrated.
+Administrator accounts must be provisioned through a trusted operations
+process; public signup cannot grant privileged roles. Passwords require at
+least 8 characters and are hashed with bcrypt.
 Signed-in users can edit their name, position, state, district, and JPEG profile
 photo from the sidebar. Profile photos are resized in the browser and stored
 with the user's profile.
@@ -104,8 +113,11 @@ values by the API rather than trusting location fields from the request.
 - `npm test` — API foundation tests
 
 The workspace currently stores and tracks parcel, compensation, and
-rehabilitation records. GIS boundaries, full proposal lifecycle persistence,
-documents, Google OAuth, dashboards, sockets, notifications, and audit event
-persistence remain for subsequent backend milestones. The dashboard's project
-workflow dialog presents the current stage progression for the illustrative
-proposal register.
+rehabilitation records. Land-parcel records accept optional GeoJSON boundaries
+and house numbers. Map popups show parcel details only when a saved, authorized
+parcel boundary matches the clicked location; satellite imagery does not
+provide owner or address information. A full GIS import/editor workflow,
+proposal lifecycle persistence, documents, Google OAuth, sockets, notifications,
+and audit event persistence remain for subsequent backend milestones. The
+dashboard's project workflow dialog presents the current stage progression for
+the illustrative proposal register.
