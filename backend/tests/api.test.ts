@@ -1,6 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
+import { getAssistantReply } from "../src/modules/assistant/assistant.reply.js";
 
 describe("backend API foundation", () => {
   it("reports liveness without requiring MongoDB", async () => {
@@ -33,6 +34,22 @@ describe("backend API foundation", () => {
     const response = await request(app).get("/api/v1/users/me");
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("TOKEN_INVALID");
+  });
+
+  it("requires authentication for the assistant chat endpoint", async () => {
+    const response = await request(app)
+      .post("/api/v1/assistant/chat")
+      .send({ messages: [{ role: "user", content: "How do I find land parcels?" }] });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("TOKEN_INVALID");
+  });
+
+  it("answers common workspace questions without an external AI key", () => {
+    expect(getAssistantReply("What is this app for")).toContain("land acquisition and management workspace");
+    expect(getAssistantReply("How do I add a land parcel?")).toContain("Land parcels");
+    expect(getAssistantReply("How does account verification work?")).toContain("Account verification");
+    expect(getAssistantReply("What is my legal compensation entitlement?")).toContain("official guidance");
+    expect(getAssistantReply("Can you tell me something unrelated?")).toContain("Please ask about one of these features");
   });
 
   it("requires authentication to update the current-user profile", async () => {

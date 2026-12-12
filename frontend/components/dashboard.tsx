@@ -41,8 +41,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import ThemeToggle from "@/components/theme-toggle";
+import AssistantChat from "@/components/assistant-chat";
 import GisMap from "@/components/ui/gis-map";
 import {
   listPendingVerificationUsers,
@@ -218,6 +219,9 @@ function Sidebar({
   onNavigate,
   open,
   onClose,
+  pendingApprovals,
+  onCollapse,
+  collapsed,
 }: {
   active: string;
   workspace: Workspace;
@@ -225,6 +229,9 @@ function Sidebar({
   onNavigate: (label: string) => void;
   open: boolean;
   onClose: () => void;
+  pendingApprovals: number;
+  onCollapse: () => void;
+  collapsed: boolean;
 }) {
   const router = useRouter();
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -233,7 +240,14 @@ function Sidebar({
   const user = useCurrentUser();
   const workspaceMenuRef = useRef<HTMLDivElement>(null);
   const visibleNavigation = user?.role === "ADMIN"
-    ? [...navigation, { label: "Account verification", icon: ShieldCheck }]
+    ? [
+      ...navigation,
+      {
+        label: "Account verification",
+        icon: ShieldCheck,
+        ...(pendingApprovals > 0 ? { count: pendingApprovals > 99 ? "99+" : String(pendingApprovals) } : {}),
+      },
+    ]
     : navigation;
 
   useEffect(() => {
@@ -271,9 +285,14 @@ function Sidebar({
   return (
     <>
       {open && <button aria-label="Close navigation" className="sidebar-scrim" onClick={onClose} />}
-      <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
+      <aside className={`sidebar ${open ? "sidebar-open" : ""} ${collapsed ? "sidebar-collapsed" : ""}`} id="main-sidebar">
         <div className="sidebar-top">
-          <BrandMark />
+          <div className="sidebar-brand-row">
+            <BrandMark />
+            <button aria-controls="main-sidebar" aria-expanded={!collapsed} aria-label="Hide sidebar" className="icon-button sidebar-collapse" onClick={onCollapse} title="Hide sidebar" type="button">
+              <X size={17} />
+            </button>
+          </div>
           <button aria-label="Close navigation" className="icon-button sidebar-close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -1072,12 +1091,13 @@ function ModulePreview({
   );
 }
 
-function AccountVerificationModule() {
+function AccountVerificationModule({ onReviewComplete }: { onReviewComplete: () => void }) {
   const [accounts, setAccounts] = useState<PendingVerificationUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1103,6 +1123,7 @@ function AccountVerificationModule() {
     try {
       await reviewPendingVerificationUser(id, decision);
       setAccounts((current) => current.filter((account) => account.id !== id));
+      onReviewComplete();
       setNotice(decision === "verified"
         ? "Account approved. The user can now sign in."
         : "Account rejected. Workspace access remains blocked.");
@@ -1138,6 +1159,15 @@ function AccountVerificationModule() {
                 <span>{account.position || "Position not provided"} · Submitted {new Date(account.createdAt).toLocaleDateString("en-IN")}</span>
               </div>
               <div className="verification-actions">
+                <button
+                  aria-controls={`verification-details-${account.id}`}
+                  aria-expanded={detailsId === account.id}
+                  className="button button-secondary"
+                  onClick={() => setDetailsId((current) => current === account.id ? null : account.id)}
+                  type="button"
+                >
+                  {detailsId === account.id ? "Hide details" : "View details"}
+                </button>
                 <button className="button button-secondary" disabled={reviewingId !== null} onClick={() => void reviewAccount(account.id, "rejected")} type="button">
                   {reviewingId === account.id ? "Updating…" : "Reject"}
                 </button>
@@ -1145,6 +1175,19 @@ function AccountVerificationModule() {
                   {reviewingId === account.id ? "Updating…" : "Approve"}
                 </button>
               </div>
+              {detailsId === account.id && (
+                <dl className="verification-details" id={`verification-details-${account.id}`}>
+                  <div><dt>Full name</dt><dd>{account.name}</dd></div>
+                  <div><dt>Email address</dt><dd>{account.email}</dd></div>
+                  <div><dt>Agency</dt><dd>{account.agency || "Not provided"}</dd></div>
+                  <div><dt>Position / designation</dt><dd>{account.position || "Not provided"}</dd></div>
+                  <div><dt>State</dt><dd>{account.state || "Not provided"}</dd></div>
+                  <div><dt>District</dt><dd>{account.district || "Not provided"}</dd></div>
+                  <div><dt>Requested role</dt><dd>{account.role}</dd></div>
+                  <div><dt>Verification status</dt><dd>{account.verificationStatus}</dd></div>
+                  <div><dt>Submitted</dt><dd>{new Date(account.createdAt).toLocaleString("en-IN")}</dd></div>
+                </dl>
+              )}
             </article>
           ))}
         </div>
@@ -1236,17 +1279,53 @@ export default function Dashboard() {
   const [showFilters, setShowFilters] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [workflowProposal, setWorkflowProposal] = useState<Proposal | null>(null);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [authRestoreError, setAuthRestoreError] = useState("");
   const [authRetry, setAuthRetry] = useState(0);
+  const [pendingApprovals, setPendingApprovals] = useState<number | null>(null);
+  const [verificationNotificationError, setVerificationNotificationError] = useState("");
   const [mapFullscreen, setMapFullscreen] = useState(false);
   const mapCardRef = useRef<HTMLElement>(null);
   const proposalSearchRef = useRef<HTMLInputElement>(null);
   const notificationWrapRef = useRef<HTMLDivElement>(null);
   const user = useCurrentUser();
+
+  const refreshPendingApprovals = useCallback(async () => {
+    try {
+      const users = await listPendingVerificationUsers();
+      setPendingApprovals(users.length);
+      setVerificationNotificationError("");
+    } catch (cause) {
+      setVerificationNotificationError(
+        cause instanceof Error ? cause.message : "Unable to check pending account registrations.",
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.role !== "ADMIN") {
+      setPendingApprovals(null);
+      setVerificationNotificationError("");
+      return;
+    }
+
+    void refreshPendingApprovals();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshPendingApprovals();
+    }, 30_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshPendingApprovals();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshPendingApprovals, user?.role]);
 
   useEffect(() => {
     if (!searchFocusRequested) return;
@@ -1361,6 +1440,7 @@ export default function Dashboard() {
       <Sidebar
         active={activeNav}
         workspace={workspace}
+        pendingApprovals={pendingApprovals ?? 0}
         onWorkspaceChange={(nextWorkspace) => {
           setWorkspace(nextWorkspace);
           setSearch("");
@@ -1372,9 +1452,16 @@ export default function Dashboard() {
         }}
         open={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
+        onCollapse={() => setSidebarCollapsed(true)}
+        collapsed={sidebarCollapsed}
       />
-      <main className="main-area">
+      <main className={`main-area ${sidebarCollapsed ? "main-area-expanded" : ""}`}>
         <header className="topbar">
+          {sidebarCollapsed && (
+            <button aria-controls="main-sidebar" aria-expanded="false" aria-label="Show sidebar" className="icon-button sidebar-expand" onClick={() => setSidebarCollapsed(false)} title="Show sidebar" type="button">
+              <Menu size={18} />
+            </button>
+          )}
           <button aria-label="Open navigation" className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)}><Menu size={19} /></button>
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{activeNav}</strong></div>
           <div className="topbar-actions">
@@ -1394,17 +1481,50 @@ export default function Dashboard() {
               <button
                 aria-controls="notification-popover"
                 aria-expanded={notificationsOpen}
-                aria-label="Notifications"
+                aria-label={
+                  verificationNotificationError
+                    ? "Notifications. Unable to check pending account approvals."
+                    : pendingApprovals
+                      ? `Notifications. ${pendingApprovals} pending account approval${pendingApprovals === 1 ? "" : "s"}.`
+                      : "Notifications"
+                }
                 className="icon-button notification-button"
                 onClick={() => setNotificationsOpen((open) => !open)}
                 type="button"
               >
-                <Bell size={17} /><span />
+                <Bell size={17} />
+                {pendingApprovals !== null && pendingApprovals > 0 && (
+                  <span aria-hidden="true" className="notification-count">
+                    {pendingApprovals > 99 ? "99+" : pendingApprovals}
+                  </span>
+                )}
               </button>
               {notificationsOpen && (
                 <div className="notification-popover" id="notification-popover">
                   <button aria-label="Close notifications" className="notification-close" onClick={() => setNotificationsOpen(false)} type="button"><X size={14} /></button>
-                  <strong>You’re all caught up</strong><span>New updates will appear here.</span>
+                  {verificationNotificationError ? (
+                    <>
+                      <strong>Could not check account requests</strong>
+                      <span className="notification-error">{verificationNotificationError}</span>
+                      <button className="notification-retry" onClick={() => void refreshPendingApprovals()} type="button">Try again</button>
+                    </>
+                  ) : pendingApprovals === null ? (
+                    <><strong>Checking account requests…</strong><span>Pending registrations will appear here.</span></>
+                  ) : pendingApprovals > 0 ? (
+                    <button
+                      className="notification-review"
+                      onClick={() => {
+                        setActiveNav("Account verification");
+                        setNotificationsOpen(false);
+                      }}
+                      type="button"
+                    >
+                      <strong>{pendingApprovals} account{pendingApprovals === 1 ? "" : "s"} awaiting review</strong>
+                      <span>Review new registrations before granting access.</span>
+                    </button>
+                  ) : (
+                    <><strong>You’re all caught up</strong><span>New account requests will appear here.</span></>
+                  )}
                 </div>
               )}
             </div>
@@ -1425,6 +1545,21 @@ export default function Dashboard() {
               {(activeNav === "Overview" || activeNav === "Proposals") && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={16} /> New proposal</button>}
             </div>
           </section>
+          {pendingApprovals !== null && pendingApprovals > 0 && activeNav !== "Account verification" && (
+            <button
+              aria-live="polite"
+              className="pending-approval-banner"
+              onClick={() => setActiveNav("Account verification")}
+              type="button"
+            >
+              <ShieldCheck aria-hidden="true" className="pending-approval-icon" size={18} />
+              <span>
+                <strong>Account review</strong>
+                <small>{pendingApprovals} registration{pendingApprovals === 1 ? "" : "s"} ready for your review</small>
+              </span>
+              <span className="pending-approval-action">Review <ArrowRight aria-hidden="true" size={14} /></span>
+            </button>
+          )}
 
           {activeNav === "Overview" && (
             <>
@@ -1504,7 +1639,9 @@ export default function Dashboard() {
 
           {activeNav === "Project workflow" && <ProjectWorkflowPage />}
 
-          {activeNav === "Account verification" && user?.role === "ADMIN" && <AccountVerificationModule />}
+          {activeNav === "Account verification" && user?.role === "ADMIN" && (
+            <AccountVerificationModule onReviewComplete={() => void refreshPendingApprovals()} />
+          )}
 
           {activeNav === "My profile" && (
             <PersonalProfile
@@ -1523,6 +1660,8 @@ export default function Dashboard() {
           <footer className="page-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span><span className="footer-status" /> Sample workspace <i /> Dashboard figures are illustrative</span></footer>
         </div>
       </main>
+
+      <AssistantChat authLoading={authLoading} user={user} />
 
       {searchDialogOpen && (
         <div className="search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchDialogOpen(false); }}>

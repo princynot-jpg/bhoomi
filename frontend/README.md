@@ -15,9 +15,9 @@ review and approve or reject pending registrations.
 
 1. Start MongoDB and the backend by following `../backend/README.md`.
 2. From this directory, run `npm install`.
-3. By default, API requests use the current website hostname on port `5000`.
-   Set `NEXT_PUBLIC_API_BASE_URL` in `.env.local` if the API is hosted at a
-   different address.
+3. By default, local API requests use the current website hostname on port
+   `5000`. Set `NEXT_PUBLIC_API_BASE_URL` in `.env.local` if the API is hosted
+   at a different address.
 4. Run `npm run dev` and open `http://localhost:3000`.
 
 ### Test from a phone on the same Wi-Fi
@@ -33,9 +33,13 @@ CORS_ORIGINS=http://localhost:3000,http://192.168.1.20:3000
 ```
 
 Replace the example IP with your computer's actual LAN IP and restart the
-backend after changing its environment. For production, set
-`NEXT_PUBLIC_API_BASE_URL` to the publicly reachable API URL and configure the
-backend's `CORS_ORIGINS` with the deployed frontend origin.
+backend after changing its environment. For production, deploy the backend
+separately and set the frontend deployment's `NEXT_PUBLIC_API_BASE_URL`
+environment variable to the backend's public URL (for example,
+`https://api.example.com`), then redeploy the frontend. Configure
+the backend's `CORS_ORIGINS` to include the exact frontend origin
+(`https://bhoomi-peach.vercel.app` for this deployment). The backend must also
+be publicly reachable over HTTPS and connected to MongoDB.
 
 The overview and theme switch can be explored without an API connection.
 Sign-in and account creation use the backend's `POST /api/v1/auth/login` and

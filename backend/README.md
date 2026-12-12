@@ -27,6 +27,32 @@ The API listens on port `5000` by default. Once it has connected to MongoDB,
 the development terminal prints a clickable health-check URL
 (`http://localhost:5000/health`). Database readiness is available at `GET /ready`.
 
+The assistant is a built-in, rule-based guide for common workspace questions.
+It requires no API key, external provider, or paid service, and does not access
+live workspace records. Assistant requests are limited to 10 per signed-in
+user per minute.
+
+## Provision the first administrator
+
+Public registration always creates a pending LRB account and cannot grant an
+administrator role. To provision the first administrator, set
+`BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL` in `backend/.env`, then run:
+
+```powershell
+npm run admin:create
+```
+
+If that email already belongs to an active account, the command promotes that
+account, preserving its password. Otherwise, also set
+`BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env` to a unique password of at least
+12 characters; the command creates a new administrator account and stores only
+its bcrypt hash. Do not put the password directly in the command line.
+
+The command refuses to run if an administrator already exists. Remove the
+bootstrap values from `backend/.env` after successful provisioning. The
+administrator can then sign in and review new registrations under **Account
+verification**.
+
 ## MCP API testing
 
 This workspace provides a local-only stdio MCP server in `.vscode/mcp.json`.
@@ -83,6 +109,7 @@ VS Code after configuring MongoDB.
 | PATCH | `/api/v1/workspace/compensation/:id/status` | Update a compensation status |
 | GET, POST | `/api/v1/workspace/rehabilitation` | List or register rehabilitation cases |
 | PATCH | `/api/v1/workspace/rehabilitation/:id/status` | Update a rehabilitation status |
+| POST | `/api/v1/assistant/chat` | Send conversation messages to the Bhoomi Setu assistant |
 
 Login returns an access token in the response body and an HttpOnly,
 SameSite=Strict refresh cookie. Public signup does not accept a role and creates

@@ -24,10 +24,18 @@ export type PendingVerificationUser = {
   id: string;
   name: string;
   email: string;
+  agency?: string;
   position?: string;
   state?: string;
   district?: string;
+  role: string;
+  verificationStatus: "pending" | "verified" | "rejected";
   createdAt: string;
+};
+
+export type AssistantMessage = {
+  role: "user" | "assistant";
+  content: string;
 };
 
 function notifyAuthListeners() {
@@ -242,6 +250,28 @@ export async function signOut() {
   currentUser = null;
   sessionRestore = Promise.resolve(null);
   notifyAuthListeners();
+}
+
+export async function sendAssistantMessage(messages: AssistantMessage[]) {
+  if (!accessToken) throw new Error("Sign in to use the Bhoomi Setu assistant.");
+
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/assistant/chat`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ messages }),
+  });
+  const result = (await response.json()) as {
+    success?: boolean;
+    data?: { reply: string };
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success || !result.data?.reply) {
+    throw new Error(result.error?.message ?? "Unable to get a response from the assistant.");
+  }
+  return result.data.reply;
 }
 
 export function getAccessToken() {

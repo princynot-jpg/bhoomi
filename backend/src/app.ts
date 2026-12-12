@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 import { workspaceRouter } from "./modules/workspace/workspace.routes.js";
+import { assistantRouter } from "./modules/assistant/assistant.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { AppError } from "./utils/AppError.js";
 
@@ -85,6 +86,7 @@ app.get("/ready", (_request, response) => {
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/users", usersRouter);
 app.use("/api/v1/workspace", workspaceRouter);
+app.use("/api/v1/assistant", assistantRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

@@ -56,7 +56,7 @@ usersRouter.get(
   roleGuard("ADMIN"),
   asyncHandler(async (_request, response) => {
     const users = await User.find({ verificationStatus: "pending", isDeleted: false })
-      .select("_id name email position state district createdAt")
+      .select("_id name email agency position state district role verificationStatus createdAt")
       .sort({ createdAt: 1 })
       .lean();
     response.json({
@@ -66,9 +66,12 @@ usersRouter.get(
           id: user._id.toString(),
           name: user.name,
           email: user.email,
+          agency: user.agency,
           position: user.position,
           state: user.state,
           district: user.district,
+          role: user.role,
+          verificationStatus: user.verificationStatus,
           createdAt: user.createdAt,
         })),
       },
