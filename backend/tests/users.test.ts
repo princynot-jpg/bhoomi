@@ -26,4 +26,21 @@ describe("user verification model", () => {
     expect(user.verificationReviewedAt).toBeNull();
     await expect(user.validate()).resolves.toBeUndefined();
   });
+
+  it("defaults MFA off and never serializes encrypted authenticator secrets", async () => {
+    const user = new User({
+      name: "Privileged User",
+      email: "admin@example.gov.in",
+      role: "ADMIN",
+      mfaSecretEncrypted: "encrypted-secret",
+      pendingMfaSecretEncrypted: "pending-encrypted-secret",
+    });
+
+    expect(user.mfaEnabled).toBe(false);
+    await expect(user.validate()).resolves.toBeUndefined();
+    const serialized = user.toJSON() as Record<string, unknown>;
+    expect(serialized.mfaEnabled).toBe(false);
+    expect(serialized).not.toHaveProperty("mfaSecretEncrypted");
+    expect(serialized).not.toHaveProperty("pendingMfaSecretEncrypted");
+  });
 });

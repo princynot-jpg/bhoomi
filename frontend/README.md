@@ -1,10 +1,11 @@
 # Bhoomi Setu frontend
 
 A responsive Next.js dashboard for the National Land Acquisition & Management
-System. The overview uses sample proposal and dashboard data. Signed-in parcel,
-compensation, and rehabilitation records are served by the backend; when one
-of these sections has no saved records, clearly labeled illustrative examples
-are shown without being persisted.
+System. The signed-in project register and project stage history are served by
+the backend. The unauthenticated overview remains a clearly labeled sample
+workspace. Signed-in parcel, compensation, and rehabilitation records are
+served by the backend; when one of these sections has no saved records,
+clearly labeled illustrative examples are shown without being persisted.
 New signups remain pending and cannot access the workspace until an
 administrator reviews their name, designation, state, and district against
 authorized records. No external personnel-verification service is connected.
@@ -63,12 +64,17 @@ Theme changes, navigation, cards and controls use short transitions; these are
 reduced for visitors who prefer reduced motion.
 
 The workspace selector offers Chhattisgarh state, Surguja district, Korba
-district, and national demo views. District selections filter the sample
-proposal list. Workspace options and overview metrics are illustrative; live
-workspace membership and role-scoped data are not connected yet.
-Proposal list search, stage filtering, CSV export, responsive navigation, and
-the new-proposal preview work with the sample data. Submitting proposals is
-not enabled until the corresponding backend route exists.
+district, and national demo views. These selector options remain illustrative;
+live workspace membership management is not connected. Signed-in users with
+project-creation permissions can create projects in their authorized location.
+Project stages must advance one step at a time, and the project history records
+the actor, timestamp, and stage transition. Search, stage filtering, and CSV
+export work against the signed-in project register or the unauthenticated
+sample register. The signed-in overview shows role-scoped project counts and
+estimated project area; parcel, compensation, rehabilitation, deadlines, and
+trends are not yet included in the live reporting metrics.
+Project stage changes by other workspace members appear in the in-app
+notification center. Email and SMS delivery are not configured.
 
 ## Scripts
 

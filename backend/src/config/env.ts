@@ -18,6 +18,7 @@ const envSchema = z.object({
   CLIENT_URL: z.url(),
   CORS_ORIGINS: z.string().min(1),
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
+  MFA_ENCRYPTION_KEY: z.string().regex(/^[A-Fa-f0-9]{64}$/).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

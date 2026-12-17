@@ -44,6 +44,32 @@ describe("backend API foundation", () => {
     expect(response.body.error.code).toBe("TOKEN_INVALID");
   });
 
+  it("requires authentication for project listing and workflow changes", async () => {
+    const listResponse = await request(app).get("/api/v1/projects");
+    expect(listResponse.status).toBe(401);
+    expect(listResponse.body.error.code).toBe("TOKEN_INVALID");
+
+    const summaryResponse = await request(app).get("/api/v1/projects/summary");
+    expect(summaryResponse.status).toBe(401);
+    expect(summaryResponse.body.error.code).toBe("TOKEN_INVALID");
+
+    const stageResponse = await request(app)
+      .patch("/api/v1/projects/507f1f77bcf86cd799439011/stage")
+      .send({ stage: "Verification" });
+    expect(stageResponse.status).toBe(401);
+    expect(stageResponse.body.error.code).toBe("TOKEN_INVALID");
+  });
+
+  it("requires authentication to read or clear project notifications", async () => {
+    const listResponse = await request(app).get("/api/v1/notifications");
+    expect(listResponse.status).toBe(401);
+    expect(listResponse.body.error.code).toBe("TOKEN_INVALID");
+
+    const readResponse = await request(app).patch("/api/v1/notifications/read");
+    expect(readResponse.status).toBe(401);
+    expect(readResponse.body.error.code).toBe("TOKEN_INVALID");
+  });
+
   it("answers common workspace questions without an external AI key", () => {
     expect(getAssistantReply("What is this app for")).toContain("land acquisition and management workspace");
     expect(getAssistantReply("How do I add a land parcel?")).toContain("Land parcels");
@@ -78,6 +104,18 @@ describe("backend API foundation", () => {
       .send({ decision: "verified" });
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("TOKEN_INVALID");
+  });
+
+  it("requires authentication for authenticator enrollment and recovery actions", async () => {
+    const setupResponse = await request(app).post("/api/v1/users/me/mfa/setup");
+    expect(setupResponse.status).toBe(401);
+    expect(setupResponse.body.error.code).toBe("TOKEN_INVALID");
+
+    const enableResponse = await request(app)
+      .post("/api/v1/users/me/mfa/enable")
+      .send({ code: "123456" });
+    expect(enableResponse.status).toBe(401);
+    expect(enableResponse.body.error.code).toBe("TOKEN_INVALID");
   });
 
   it("rejects refresh requests without a refresh cookie", async () => {

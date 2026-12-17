@@ -93,6 +93,7 @@ export default function GisMap({ className }: GisMapProps) {
   const searchLayer = useRef<Leaflet.Layer | null>(null);
   const locationMarker = useRef<Leaflet.CircleMarker | null>(null);
   const locationAccuracy = useRef<Leaflet.Circle | null>(null);
+  const workspaceSession = useRef<"checking" | "signed-in" | "anonymous">("checking");
   const [query, setQuery] = useState("");
   const [baseMap, setBaseMap] = useState("Satellite");
   const [mapReady, setMapReady] = useState(false);
@@ -282,6 +283,14 @@ export default function GisMap({ className }: GisMapProps) {
         setCoordinates(`${event.latlng.lat.toFixed(6)}, ${event.latlng.lng.toFixed(6)}`);
       });
       gis.on("click", (event: Leaflet.LeafletMouseEvent) => {
+        if (workspaceSession.current === "checking") {
+          setStatus("Checking workspace access. Try again in a moment.");
+          return;
+        }
+        if (workspaceSession.current === "signed-in") {
+          setStatus("No saved parcel boundary matches this location.");
+          return;
+        }
         const sampleRecord = illustrativeParcelAt(event.latlng);
         setStatus("Illustrative sample details shown; not linked to this location.");
         leaflet.popup({ maxWidth: 280 })
@@ -329,13 +338,21 @@ export default function GisMap({ className }: GisMapProps) {
 
   useEffect(() => {
     let cancelled = false;
-    void restoreSession().then(() => listWorkspaceRecords("land-parcels")).then((records) => {
+    void restoreSession().then((user) => {
+      if (cancelled) return;
+      workspaceSession.current = user ? "signed-in" : "anonymous";
+      if (!user) {
+        setStatus("Sample map view. Sign in to view saved parcel boundaries.");
+        return;
+      }
+      return listWorkspaceRecords("land-parcels").then((records) => {
       if (cancelled) return;
       const mappedRecords = records.filter((record) => record.geometry?.coordinates.length);
       setParcelRecords(mappedRecords);
       if (mappedRecords.length === 0) {
         setStatus("No mapped parcel boundaries are available in this workspace.");
       }
+      });
     }).catch((cause: unknown) => {
       if (cancelled) return;
       const message = cause instanceof Error ? cause.message : "Unable to load saved parcel records.";

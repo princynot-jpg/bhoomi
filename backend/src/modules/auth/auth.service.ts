@@ -7,6 +7,8 @@ import { tokensMatch } from "../../utils/tokenCompare.js";
 import { RefreshSession } from "./refreshSession.model.js";
 import { User, type UserDocument } from "../users/user.model.js";
 import type { LoginInput, RegisterInput } from "./auth.schemas.js";
+import { verify } from "otplib";
+import { decryptMfaSecret } from "../../utils/mfaEncryption.js";
 
 const refreshLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const invalidCredentials = () =>
@@ -74,6 +76,7 @@ function serializeUser(user: UserDocument) {
     ...(user.state ? { state: user.state } : {}),
     ...(user.district ? { district: user.district } : {}),
     ...(user.avatarDataUrl ? { avatarDataUrl: user.avatarDataUrl } : {}),
+    mfaEnabled: user.mfaEnabled,
   };
 }
 
@@ -97,7 +100,7 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email, isDeleted: false })
-    .select("+passwordHash");
+    .select("+passwordHash +mfaSecretEncrypted");
   if (!user || !user.passwordHash) {
     throw invalidCredentials();
   }
@@ -105,6 +108,14 @@ export async function login(input: LoginInput) {
   const passwordMatches = await bcrypt.compare(input.password, user.passwordHash);
   if (!passwordMatches) {
     throw invalidCredentials();
+  }
+  if (user.mfaEnabled) {
+    if (!input.mfaCode) {
+      throw new AppError(401, "MFA_REQUIRED", "Enter your six-digit authenticator code.");
+    }
+    if (!user.mfaSecretEncrypted || !(await verify({ secret: decryptMfaSecret(user.mfaSecretEncrypted), token: input.mfaCode })).valid) {
+      throw new AppError(401, "MFA_INVALID", "The authenticator code is invalid.");
+    }
   }
 
   if (user.verificationStatus === "pending") {

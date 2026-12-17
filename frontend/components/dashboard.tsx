@@ -25,6 +25,7 @@ import {
   LogOut,
   Map,
   MapPinned,
+  MessageCircle,
   Menu,
   Maximize2,
   Minimize2,
@@ -46,7 +47,12 @@ import ThemeToggle from "@/components/theme-toggle";
 import AssistantChat from "@/components/assistant-chat";
 import GisMap from "@/components/ui/gis-map";
 import {
+  beginMfaSetup,
+  disableMfa,
+  enableMfa,
   listPendingVerificationUsers,
+  listProjectNotifications,
+  markProjectNotificationsRead,
   restoreSession,
   reviewPendingVerificationUser,
   signOut,
@@ -54,14 +60,42 @@ import {
   useCurrentUser,
   type AuthUser,
   type PendingVerificationUser,
+  type ProjectNotification,
 } from "@/lib/auth";
 import {
   createWorkspaceRecord,
+  createProject,
+  getProjectSummary,
+  listProjects,
   listWorkspaceRecords,
+  projectStages,
+  updateProjectStage,
   updateWorkspaceRecordStatus,
+  type CreateProjectInput,
+  type ProjectStage,
+  type ProjectSummary,
   type WorkspaceParcelGeometry,
+  type WorkspaceProject,
   type WorkspaceRecord,
 } from "@/lib/workspace";
+
+const assistantHiddenPreferenceKey = "bhoomi-assistant-hidden";
+
+function readAssistantHiddenPreference() {
+  try {
+    return window.localStorage.getItem(assistantHiddenPreferenceKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveAssistantHiddenPreference(hidden: boolean) {
+  try {
+    window.localStorage.setItem(assistantHiddenPreferenceKey, String(hidden));
+  } catch {
+    // Keep the visibility choice for the current page session when storage is unavailable.
+  }
+}
 
 type Proposal = {
   id: string;
@@ -74,6 +108,8 @@ type Proposal = {
   progress: number;
   updated: string;
   color: string;
+  recordId?: string;
+  activity?: WorkspaceProject["activity"];
 };
 
 type Workspace = {
@@ -153,9 +189,27 @@ const proposals: Proposal[] = [
   },
 ];
 
-const navigation = [
+function proposalFromProject(project: WorkspaceProject): Proposal {
+  const stageIndex = projectStages.indexOf(project.stage);
+  return {
+    id: project.reference,
+    title: project.title,
+    district: project.district,
+    state: project.state,
+    agency: project.agency,
+    stage: project.stage,
+    area: `${project.estimatedAreaHectares.toLocaleString("en-IN")} ha`,
+    progress: Math.round((stageIndex / (projectStages.length - 1)) * 100),
+    updated: new Date(project.updatedAt).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+    color: ["sage", "blue", "gold", "violet"][stageIndex % 4] ?? "sage",
+    recordId: project._id,
+    activity: project.activity,
+  };
+}
+
+const navigation: Array<{ label: string; icon: typeof Grid2X2; count?: string }> = [
   { label: "Overview", icon: Grid2X2 },
-  { label: "Proposals", icon: GanttChart, count: "05" },
+  { label: "Proposals", icon: GanttChart },
   { label: "Project workflow", icon: GitBranch },
   { label: "Land parcels", icon: MapPinned },
   { label: "Compensation", icon: ArrowDownLeft },
@@ -565,6 +619,8 @@ function StatCard({
   icon: Icon,
   tone,
   index,
+  live = false,
+  period = "vs. last month",
 }: {
   label: string;
   value: string;
@@ -574,6 +630,8 @@ function StatCard({
   icon: typeof Map;
   tone: string;
   index: string;
+  live?: boolean;
+  period?: string;
 }) {
   return (
     <article className={`stat-card stat-card-${tone}`}>
@@ -583,11 +641,11 @@ function StatCard({
       </div>
       <div className="stat-value-row"><strong>{value}</strong><span>{unit}</span></div>
       <div className="stat-foot">
-        <span className={`stat-change ${positive ? "change-positive" : "change-neutral"}`}>
-          {positive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
+        <span className={`stat-change ${live ? "change-neutral" : positive ? "change-positive" : "change-neutral"}`}>
+          {live ? <Clock3 size={13} /> : positive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
           {change}
         </span>
-        <span className="stat-period">vs. last month</span>
+        <span className="stat-period">{period}</span>
         <span className="stat-icon"><Icon size={15} strokeWidth={1.8} /></span>
       </div>
     </article>
@@ -819,14 +877,18 @@ function isResourceModule(title: string): title is keyof typeof resourceConfig {
   return Object.hasOwn(resourceConfig, title);
 }
 
-function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
+function ResourceModule({ title, sampleMode, authLoading }: {
+  title: keyof typeof resourceConfig;
+  sampleMode: boolean;
+  authLoading: boolean;
+}) {
   const config = resourceConfig[title];
   const [records, setRecords] = useState<WorkspaceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const isShowingSamples = !loading && !error && records.length === 0;
+  const isShowingSamples = sampleMode || (!loading && !error && records.length === 0);
   const displayedRecords = isShowingSamples ? sampleWorkspaceRecords[title] : records;
 
   async function loadRecords() {
@@ -842,8 +904,20 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
   }
 
   useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      setError("");
+      return;
+    }
+    if (sampleMode) {
+      setRecords([]);
+      setLoading(false);
+      setError("");
+      setShowForm(false);
+      return;
+    }
     void loadRecords();
-  }, [config.path]);
+  }, [authLoading, config.path, sampleMode]);
 
   async function submitRecord(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -893,7 +967,7 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
             ? "These examples are for preview only and are not saved to your workspace."
             : "Records are saved to the backend and scoped to your assigned district."}</p>
         </div>
-        <button className="button button-primary" onClick={() => setShowForm((current) => !current)}><Plus size={15} /> Add {config.noun}</button>
+        {!isShowingSamples && <button className="button button-primary" onClick={() => setShowForm((current) => !current)}><Plus size={15} /> Add {config.noun}</button>}
       </div>
 
       {error && <p className="resource-error" role="alert">{error}</p>}
@@ -958,7 +1032,19 @@ function ResourceModule({ title }: { title: keyof typeof resourceConfig }) {
   );
 }
 
-function ProjectWorkflowDialog({ proposal, onClose }: { proposal: Proposal; onClose: () => void }) {
+function ProjectWorkflowDialog({
+  proposal,
+  onClose,
+  onAdvance,
+  canAdvance,
+}: {
+  proposal: Proposal;
+  onClose: () => void;
+  onAdvance: (proposal: Proposal, stage: ProjectStage) => Promise<void>;
+  canAdvance: boolean;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const stages = [
     "Project Proposal",
     "Verification",
@@ -971,6 +1057,7 @@ function ProjectWorkflowDialog({ proposal, onClose }: { proposal: Proposal; onCl
     "Final Status",
   ];
   const currentStage = getWorkflowStage(proposal.stage);
+  const nextStage = projectStages[currentStage + 1];
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -981,13 +1068,50 @@ function ProjectWorkflowDialog({ proposal, onClose }: { proposal: Proposal; onCl
         <h2 id="workflow-title">{proposal.title}</h2>
         <p>{proposal.district}, {proposal.state} · Current stage: {stages[currentStage]}</p>
         <WorkflowStages stages={stages} currentStage={currentStage} />
-        <button className="button button-primary modal-submit" onClick={onClose}>Done <Check size={15} /></button>
+        {proposal.activity && proposal.activity.length > 0 && (
+          <div className="workflow-activity">
+            <strong>Project history</strong>
+            {proposal.activity.slice().reverse().map((entry, index) => (
+              <p key={`${entry.occurredAt}-${index}`}>
+                <span>{entry.action === "created" ? "Project created" : `Stage changed to ${entry.toStage}`}</span>
+                <small>{entry.actorName} · {new Date(entry.occurredAt).toLocaleString("en-IN")}</small>
+                {entry.note && <small>{entry.note}</small>}
+              </p>
+            ))}
+          </div>
+        )}
+        {error && <p className="resource-error" role="alert">{error}</p>}
+        <div className="workflow-form-actions">
+          {proposal.recordId && nextStage && canAdvance && (
+            <button
+              className="button button-primary"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                setError("");
+                try {
+                  await onAdvance(proposal, nextStage);
+                } catch (cause) {
+                  setError(cause instanceof Error ? cause.message : "Unable to advance this project.");
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              type="button"
+            >
+              {saving ? "Saving…" : `Advance to ${nextStage}`} <ArrowRight size={15} />
+            </button>
+          )}
+          <button className="button button-secondary" onClick={onClose} type="button">Done <Check size={15} /></button>
+        </div>
       </section>
     </div>
   );
 }
 
 function getWorkflowStage(stage: string) {
+  const savedStage = projectStages.indexOf(stage as ProjectStage);
+  if (savedStage >= 0) return savedStage;
   if (stage === "Under scrutiny") return 1;
   if (stage === "Notice issued") return 4;
   if (stage === "Award declared" || stage === "Compensation") return 5;
@@ -1023,10 +1147,18 @@ function WorkflowStages({ stages, currentStage }: { stages: string[]; currentSta
   );
 }
 
-function ProjectWorkflowPage() {
-  const [projectId, setProjectId] = useState(proposals[0]?.id ?? "");
-  const proposal = proposals.find((item) => item.id === projectId);
-  if (!proposal) return null;
+function ProjectWorkflowPage({
+  items,
+  onShowWorkflow,
+}: {
+  items: Proposal[];
+  onShowWorkflow: (proposal: Proposal) => void;
+}) {
+  const [projectId, setProjectId] = useState(items[0]?.id ?? "");
+  const proposal = items.find((item) => item.id === projectId) ?? items[0];
+  if (!proposal) {
+    return <section className="surface resource-state"><strong>No projects in this workspace</strong><span>Create a project proposal to begin tracking its lifecycle.</span></section>;
+  }
   const stages = [
     "Project Proposal",
     "Verification",
@@ -1050,7 +1182,7 @@ function ProjectWorkflowPage() {
         <label className="workflow-project-select">
           <span>Project</span>
           <select aria-label="Choose project workflow" onChange={(event) => setProjectId(event.target.value)} value={proposal.id}>
-            {proposals.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
         </label>
       </div>
@@ -1061,7 +1193,11 @@ function ProjectWorkflowPage() {
         <div><span>PROGRESS</span><strong>{proposal.progress}%</strong></div>
       </div>
       <WorkflowStages key={proposal.id} stages={stages} currentStage={getWorkflowStage(proposal.stage)} />
-      <p className="workflow-demo-note">Workflow stages shown for the illustrative project register.</p>
+      {proposal.recordId ? (
+        <button className="button button-secondary" onClick={() => onShowWorkflow(proposal)} type="button">View project history <ArrowRight size={14} /></button>
+      ) : (
+        <p className="workflow-demo-note">Workflow stages shown for the illustrative project register.</p>
+      )}
     </section>
   );
 }
@@ -1265,6 +1401,77 @@ function PersonalProfile({
         <div><dt>State</dt><dd>{user.state || "Not provided"}</dd></div>
         <div><dt>District</dt><dd>{user.district || "Not provided"}</dd></div>
       </dl>
+      <MfaSettings user={user} />
+    </section>
+  );
+}
+
+function MfaSettings({ user }: { user: AuthUser }) {
+  const [secret, setSecret] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const privileged = user.role === "ADMIN" || user.role === "CENTRAL";
+  if (!privileged) return null;
+
+  async function startSetup() {
+    setBusy(true);
+    setError("");
+    try {
+      const setup = await beginMfaSetup();
+      setSecret(setup.secret);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start MFA setup.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (user.mfaEnabled) {
+        await disableMfa(code);
+      } else {
+        await enableMfa(code);
+        setSecret("");
+      }
+      setCode("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to verify the authenticator code.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="mfa-settings-title" className="mfa-settings">
+      <div>
+        <h3 id="mfa-settings-title">Authenticator MFA</h3>
+        <p>{user.mfaEnabled
+          ? "Enabled. Privileged actions require an authenticator code at sign-in."
+          : "Required before this account can perform privileged workspace actions."}</p>
+      </div>
+      {user.mfaEnabled ? (
+        <form className="mfa-verify-form" onSubmit={(event) => void submitCode(event)}>
+          <label className="modal-label">Current authenticator code<input autoComplete="one-time-code" inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} pattern="[0-9]{6}" required value={code} /></label>
+          <button className="button button-secondary" disabled={busy} type="submit">{busy ? "Verifying…" : "Disable MFA"}</button>
+        </form>
+      ) : secret ? (
+        <form className="mfa-verify-form" onSubmit={(event) => void submitCode(event)}>
+          <p>Enter this key in an authenticator app, then verify its current code:</p>
+          <code className="mfa-secret">{secret}</code>
+          <label className="modal-label">Authenticator code<input autoComplete="one-time-code" inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} pattern="[0-9]{6}" required value={code} /></label>
+          <button className="button button-primary" disabled={busy} type="submit">{busy ? "Verifying…" : "Enable MFA"}</button>
+        </form>
+      ) : (
+        <button className="button button-primary" disabled={busy} onClick={() => void startSetup()} type="button">
+          {busy ? "Preparing…" : "Set up authenticator"}
+        </button>
+      )}
+      {error && <p className="resource-error" role="alert">{error}</p>}
     </section>
   );
 }
@@ -1281,6 +1488,7 @@ export default function Dashboard() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [assistantHidden, setAssistantHidden] = useState(false);
   const [workflowProposal, setWorkflowProposal] = useState<Proposal | null>(null);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
@@ -1288,11 +1496,86 @@ export default function Dashboard() {
   const [authRetry, setAuthRetry] = useState(0);
   const [pendingApprovals, setPendingApprovals] = useState<number | null>(null);
   const [verificationNotificationError, setVerificationNotificationError] = useState("");
+  const [projectRecords, setProjectRecords] = useState<WorkspaceProject[]>([]);
+  const [projectSummary, setProjectSummary] = useState<ProjectSummary | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState("");
+  const [projectNotifications, setProjectNotifications] = useState<ProjectNotification[]>([]);
+  const [projectNotificationsLoading, setProjectNotificationsLoading] = useState(false);
+  const [projectNotificationsError, setProjectNotificationsError] = useState("");
+  const [projectUnreadCount, setProjectUnreadCount] = useState(0);
   const [mapFullscreen, setMapFullscreen] = useState(false);
   const mapCardRef = useRef<HTMLElement>(null);
   const proposalSearchRef = useRef<HTMLInputElement>(null);
   const notificationWrapRef = useRef<HTMLDivElement>(null);
   const user = useCurrentUser();
+  const canManageProjects = Boolean(user && ["ADMIN", "CENTRAL", "STATE", "LAA", "PIA"].includes(user.role));
+
+  useEffect(() => {
+    setAssistantHidden(readAssistantHiddenPreference());
+  }, []);
+
+  function setAssistantVisibility(hidden: boolean) {
+    setAssistantHidden(hidden);
+    saveAssistantHiddenPreference(hidden);
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    if (!user) {
+      setProjectRecords([]);
+      setProjectSummary(null);
+      setProjectsError("");
+      setProjectsLoading(false);
+      return () => {
+        mounted = false;
+      };
+    }
+
+    setProjectsLoading(true);
+    setProjectsError("");
+    void Promise.all([listProjects(), getProjectSummary()])
+      .then(([records, summary]) => {
+        if (mounted) {
+          setProjectRecords(records);
+          setProjectSummary(summary);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (mounted) {
+          setProjectsError(cause instanceof Error ? cause.message : "Unable to load projects.");
+        }
+      })
+      .finally(() => {
+        if (mounted) setProjectsLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!notificationsOpen || !user) return;
+    setProjectNotificationsLoading(true);
+    setProjectNotificationsError("");
+    void listProjectNotifications()
+      .then((result) => {
+        if (mounted) {
+          setProjectNotifications(result.notifications);
+          setProjectUnreadCount(result.unreadCount);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (mounted) setProjectNotificationsError(cause instanceof Error ? cause.message : "Unable to load project notifications.");
+      })
+      .finally(() => {
+        if (mounted) setProjectNotificationsLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [notificationsOpen, user?.id]);
 
   const refreshPendingApprovals = useCallback(async () => {
     try {
@@ -1399,10 +1682,25 @@ export default function Dashboard() {
   }, [authRetry]);
 
   const workspaceProposals = useMemo(
-    () => workspace.district
-      ? proposals.filter((proposal) => proposal.district === workspace.district)
-      : proposals,
-    [workspace],
+    () => {
+      const source = user ? projectRecords.map(proposalFromProject) : proposals;
+      return workspace.district
+        ? source.filter((proposal) => proposal.district === workspace.district)
+        : source;
+    },
+    [projectRecords, user, workspace],
+  );
+  const recentProjectActivity = useMemo(
+    () => projectRecords.flatMap((project) => project.activity.map((activity, index) => ({
+      id: `${project._id}-${activity.occurredAt}-${index}`,
+      title: activity.action === "created" ? "Project created" : `Stage changed to ${activity.toStage}`,
+      detail: `${project.title} · ${project.reference}`,
+      actorName: activity.actorName,
+      occurredAt: activity.occurredAt,
+    })))
+      .sort((left, right) => new Date(right.occurredAt).getTime() - new Date(left.occurredAt).getTime())
+      .slice(0, 3),
+    [projectRecords],
   );
 
   const filteredProposals = useMemo(
@@ -1428,6 +1726,31 @@ export default function Dashboard() {
     link.download = "bhoomi-setu-proposals.csv";
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleCreateProject(input: CreateProjectInput) {
+    const created = await createProject(input);
+    setProjectRecords((current) => [created, ...current]);
+    setActiveNav("Proposals");
+    setShowCreate(false);
+  }
+
+  async function handleAdvanceProject(proposal: Proposal, stage: ProjectStage) {
+    if (!proposal.recordId) return;
+    const updated = await updateProjectStage(proposal.recordId, stage);
+    setProjectRecords((current) => current.map((project) => project._id === updated._id ? updated : project));
+    setWorkflowProposal(proposalFromProject(updated));
+  }
+
+  async function handleMarkProjectNotificationsRead() {
+    setProjectNotificationsError("");
+    try {
+      await markProjectNotificationsRead();
+      setProjectUnreadCount(0);
+      setProjectNotifications((current) => current.map((item) => ({ ...item, isRead: true })));
+    } catch (cause) {
+      setProjectNotificationsError(cause instanceof Error ? cause.message : "Unable to mark notifications as read.");
+    }
   }
 
   const sectionTitle = activeNav === "Overview" ? "Statewide overview" : activeNav;
@@ -1484,18 +1807,16 @@ export default function Dashboard() {
                 aria-label={
                   verificationNotificationError
                     ? "Notifications. Unable to check pending account approvals."
-                    : pendingApprovals
-                      ? `Notifications. ${pendingApprovals} pending account approval${pendingApprovals === 1 ? "" : "s"}.`
-                      : "Notifications"
+                    : `Notifications. ${(pendingApprovals ?? 0) + projectUnreadCount} unread item${(pendingApprovals ?? 0) + projectUnreadCount === 1 ? "" : "s"}.`
                 }
                 className="icon-button notification-button"
                 onClick={() => setNotificationsOpen((open) => !open)}
                 type="button"
               >
                 <Bell size={17} />
-                {pendingApprovals !== null && pendingApprovals > 0 && (
+                {(pendingApprovals ?? 0) + projectUnreadCount > 0 && (
                   <span aria-hidden="true" className="notification-count">
-                    {pendingApprovals > 99 ? "99+" : pendingApprovals}
+                    {(pendingApprovals ?? 0) + projectUnreadCount > 99 ? "99+" : (pendingApprovals ?? 0) + projectUnreadCount}
                   </span>
                 )}
               </button>
@@ -1525,9 +1846,55 @@ export default function Dashboard() {
                   ) : (
                     <><strong>You’re all caught up</strong><span>New account requests will appear here.</span></>
                   )}
+                  {user && (
+                    <section aria-label="Project notifications" className="notification-project-section">
+                      <div className="notification-project-heading">
+                        <strong>Project updates</strong>
+                        {projectUnreadCount > 0 && (
+                          <button onClick={() => void handleMarkProjectNotificationsRead()} type="button">Mark read</button>
+                        )}
+                      </div>
+                      {projectNotificationsError ? (
+                        <span className="notification-error" role="alert">{projectNotificationsError}</span>
+                      ) : projectNotificationsLoading ? (
+                        <span>Loading project updates…</span>
+                      ) : projectNotifications.length > 0 ? (
+                        projectNotifications.map((item) => (
+                          <button
+                            className={`notification-project-item ${item.isRead ? "" : "notification-project-unread"}`}
+                            key={item.id}
+                            onClick={() => {
+                              setSearch(item.reference);
+                              setActiveNav("Proposals");
+                              setSearchFocusRequested(true);
+                              setNotificationsOpen(false);
+                            }}
+                            type="button"
+                          >
+                            <strong>{item.action === "created" ? "Project created" : `Stage: ${item.stage}`}</strong>
+                            <span>{item.projectTitle} · {item.reference}</span>
+                            <small>{item.actorName} · {new Date(item.occurredAt).toLocaleString("en-IN")}</small>
+                          </button>
+                        ))
+                      ) : (
+                        <span>No project updates yet.</span>
+                      )}
+                    </section>
+                  )}
                 </div>
               )}
             </div>
+            {assistantHidden && (
+              <button
+                aria-label="Show assistant"
+                className="icon-button assistant-restore-button"
+                onClick={() => setAssistantVisibility(false)}
+                title="Show Bhoomi assistant"
+                type="button"
+              >
+                <MessageCircle aria-hidden="true" size={16} />
+              </button>
+            )}
             <div className="topbar-divider" />
             <span className="topbar-date">{workspace.scope === "National" ? "INDIA · DEMO" : `${workspace.district ?? "CHHATTISGARH"} · ${workspace.scope.toUpperCase()}`}</span>
           </div>
@@ -1536,13 +1903,15 @@ export default function Dashboard() {
         <div className="page-content" key={activeNav}>
           <section className="welcome-row">
             <div className="welcome-copy">
-              <div className="eyebrow"><span className="eyebrow-dot" /> DEMO WORKSPACE <span className="eyebrow-line" /> {workspace.scope === "National" ? "INDIA" : workspace.district?.toUpperCase() ?? "CHHATTISGARH"}</div>
+              <div className="eyebrow"><span className="eyebrow-dot" /> {user ? "LIVE WORKSPACE" : "DEMO WORKSPACE"} <span className="eyebrow-line" /> {workspace.scope === "National" ? "INDIA" : workspace.district?.toUpperCase() ?? "CHHATTISGARH"}</div>
               <h1>{sectionTitle}<span className="greeting-comma">.</span></h1>
               <p>{sectionSubtitle}</p>
             </div>
             <div className="welcome-actions">
               {(activeNav === "Overview" || activeNav === "Proposals") && <button className="button button-secondary" onClick={exportReport}><Download size={15} /> Export report</button>}
-              {(activeNav === "Overview" || activeNav === "Proposals") && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={16} /> New proposal</button>}
+              {(activeNav === "Overview" || activeNav === "Proposals") && (canManageProjects
+                ? <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={16} /> New proposal</button>
+                : !user && <Link className="button button-primary welcome-signin-cta" href="/login"><ArrowRight aria-hidden="true" size={16} /> Sign in to create</Link>)}
             </div>
           </section>
           {pendingApprovals !== null && pendingApprovals > 0 && activeNav !== "Account verification" && (
@@ -1563,54 +1932,80 @@ export default function Dashboard() {
 
           {activeNav === "Overview" && (
             <>
-              <section aria-label="Illustrative state overview metrics" className="stats-grid">
-                <StatCard label="ACTIVE PROPOSALS" value="248" unit="projects" change="+12.8%" icon={GanttChart} tone="green" index="01" />
-                <StatCard label="LAND UNDER ACQUISITION" value="18,426" unit="hectares" change="+8.4%" icon={MapPinned} tone="blue" index="02" />
-                <StatCard label="FAMILIES IDENTIFIED" value="12,804" unit="families" change="+5.2%" icon={Users} tone="gold" index="03" />
-                <StatCard label="ON-TIME MILESTONES" value="94.2" unit="%" change="+2.1%" icon={Clock3} tone="lavender" index="04" />
-              </section>
+              {!user && (
+                <section aria-label="Illustrative state overview metrics" className="stats-grid">
+                  <StatCard label="ACTIVE PROPOSALS" value="248" unit="projects" change="+12.8%" icon={GanttChart} tone="green" index="01" />
+                  <StatCard label="LAND UNDER ACQUISITION" value="18,426" unit="hectares" change="+8.4%" icon={MapPinned} tone="blue" index="02" />
+                  <StatCard label="FAMILIES IDENTIFIED" value="12,804" unit="families" change="+5.2%" icon={Users} tone="gold" index="03" />
+                  <StatCard label="ON-TIME MILESTONES" value="94.2" unit="%" change="+2.1%" icon={Clock3} tone="lavender" index="04" />
+                </section>
+              )}
 
-          <section className="spatial-grid">
-            <article ref={mapCardRef} className="surface map-card">
-              <div className="section-heading map-heading">
-                <div><div className="section-kicker"><span className="live-dot" /> SPATIAL OVERVIEW</div><h2>Land, in context<span>.</span></h2><p>Search locations, draw parcels and inspect coordinates.</p></div>
-                <button className="icon-button map-fullscreen-button" type="button" onClick={toggleMapFullscreen} title={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"} aria-label={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"}>
-                  {mapFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
-              </div>
-              <GisMap className="dashboard-gis-map" />
-            </article>
-
-            <article className="surface activity-card">
-              <div className="section-heading activity-heading">
-                <div><div className="section-kicker">FIELD NOTES <span className="note-count">03</span></div><h2>Moving forward<span>.</span></h2><p>The latest across your districts</p></div>
-                <button aria-label="More field notes" className="icon-button tiny-more"><MoreHorizontal size={18} /></button>
-              </div>
-              <div className="activity-list">
-                {timeline.map((event, index) => (
-                  <div className="activity-item" key={event.title}>
-                    <div className={`activity-marker activity-marker-${event.type}`}>{event.type === "success" ? <Check size={12} /> : event.type === "warning" ? <Clock3 size={12} /> : <Users size={12} />}</div>
-                    <div className="activity-body"><strong>{event.title}</strong><span>{event.detail}</span><time>{event.time}</time></div>
-                    {index < timeline.length - 1 && <span className="activity-connector" />}
+              <section className="spatial-grid surface spatial-overview-card">
+                <article ref={mapCardRef} className="map-card">
+                  <div className="section-heading map-heading">
+                    <div><div className="section-kicker"><span className="live-dot" /> SPATIAL OVERVIEW</div><h2>Land, in context<span>.</span></h2><p>Search locations, draw parcels and inspect saved boundaries.</p></div>
+                    <button className="icon-button map-fullscreen-button" type="button" onClick={toggleMapFullscreen} title={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"} aria-label={mapFullscreen ? "Exit fullscreen" : "View map fullscreen"}>
+                      {mapFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    </button>
                   </div>
-                ))}
-              </div>
-              <button className="activity-link" onClick={() => setActiveNav("Proposals")}>View all activity <ArrowRight size={14} /></button>
-              <div className="activity-glow" />
-            </article>
-          </section>
+                  <GisMap className="dashboard-gis-map" />
+                </article>
+
+                <article className="activity-card">
+                  <div className="section-heading activity-heading">
+                    <div><div className="section-kicker">{user ? "PROJECT HISTORY" : "FIELD NOTES"} <span className="note-count">{user ? recentProjectActivity.length : "03"}</span></div><h2>Moving forward<span>.</span></h2><p>{user ? "Recent activity in your authorized workspace" : "The latest across your districts"}</p></div>
+                    {!user && <button aria-label="More field notes" className="icon-button tiny-more"><MoreHorizontal size={18} /></button>}
+                  </div>
+                  <div className="activity-list">
+                    {user
+                      ? recentProjectActivity.length > 0
+                        ? recentProjectActivity.map((event, index) => (
+                          <div className="activity-item" key={event.id}>
+                            <div className={`activity-marker activity-marker-${index === 0 ? "success" : "info"}`}>{index === 0 ? <Check size={12} /> : <GitBranch size={12} />}</div>
+                            <div className="activity-body"><strong>{event.title}</strong><span>{event.detail}</span><time>{event.actorName} · {new Date(event.occurredAt).toLocaleString("en-IN")}</time></div>
+                            {index < recentProjectActivity.length - 1 && <span className="activity-connector" />}
+                          </div>
+                        ))
+                        : <p className="resource-state">Project activity will appear here as your team progresses through the workflow.</p>
+                      : timeline.map((event, index) => (
+                        <div className="activity-item" key={event.title}>
+                          <div className={`activity-marker activity-marker-${event.type}`}>{event.type === "success" ? <Check size={12} /> : event.type === "warning" ? <Clock3 size={12} /> : <Users size={12} />}</div>
+                          <div className="activity-body"><strong>{event.title}</strong><span>{event.detail}</span><time>{event.time}</time></div>
+                          {index < timeline.length - 1 && <span className="activity-connector" />}
+                        </div>
+                      ))}
+                  </div>
+                  <button className="activity-link" onClick={() => setActiveNav(user ? "Project workflow" : "Proposals")}>View all activity <ArrowRight size={14} /></button>
+                  <div className="activity-glow" />
+                </article>
+              </section>
             </>
+          )}
+          {activeNav === "Overview" && user && (
+            projectsError
+              ? <section aria-label="Live project overview" className="surface resource-state"><strong>Project metrics unavailable</strong><span>{projectsError}</span></section>
+              : projectsLoading || !projectSummary
+                ? <section aria-label="Live project overview" className="surface resource-state">Loading your project metrics…</section>
+                : <section aria-label="Live project overview" className="stats-grid">
+                  <StatCard label="PROJECTS" value={projectSummary.totalProjects.toLocaleString("en-IN")} unit="projects" change="Live" period="in this workspace" icon={GanttChart} tone="green" index="01" live />
+                  <StatCard label="ESTIMATED PROJECT AREA" value={projectSummary.estimatedAreaHectares.toLocaleString("en-IN", { maximumFractionDigits: 1 })} unit="hectares" change="Live" period="proposal estimates" icon={MapPinned} tone="blue" index="02" live />
+                  <StatCard label="IN PROGRESS" value={(projectSummary.totalProjects - (projectSummary.byStage.find((item) => item.stage === "Final Status")?.count ?? 0)).toLocaleString("en-IN")} unit="projects" change="Live" period="not at final stage" icon={Clock3} tone="gold" index="03" live />
+                  <StatCard label="FINAL STATUS" value={(projectSummary.byStage.find((item) => item.stage === "Final Status")?.count ?? 0).toLocaleString("en-IN")} unit="projects" change="Live" period="completed workflow" icon={Check} tone="lavender" index="04" live />
+                </section>
           )}
 
           {(activeNav === "Overview" || activeNav === "Proposals") && <section className="surface proposals-card">
             <div className="proposals-heading">
               <div className="section-heading">
-                <div className="section-kicker">{activeNav === "Overview" ? "THE WORK, AT A GLANCE" : "SAMPLE REGISTER · 05 PROJECTS"}</div>
-                <h2>{activeNav === "Overview" ? "Active proposals" : "Proposal register"}<span>.</span></h2>
-                <p>{activeNav === "Overview" ? "Keep every milestone moving in the right direction." : "Illustrative project records for the Chhattisgarh workspace."}</p>
+                <div className="section-kicker">{user ? "LIVE PROJECT REGISTER" : activeNav === "Overview" ? "THE WORK, AT A GLANCE" : "SAMPLE REGISTER · 05 PROJECTS"}</div>
+                <h2>{activeNav === "Overview" ? "Active proposals" : "Project register"}<span>.</span></h2>
+                <p>{user ? "Projects and workflow stages saved in your authorized workspace." : activeNav === "Overview" ? "Keep every milestone moving in the right direction." : "Illustrative project records for the Chhattisgarh workspace."}</p>
               </div>
               {activeNav === "Overview" && <button className="view-all-button" onClick={() => setActiveNav("Proposals")}>View all proposals <ArrowRight size={14} /></button>}
             </div>
+            {projectsError && user && <p className="resource-error" role="alert">{projectsError}</p>}
+            {projectsLoading && user && <p className="resource-state">Loading live projects…</p>}
             <div className="table-toolbar">
               <label className="table-search"><Search size={15} /><input aria-label="Search proposals" onChange={(event) => setSearch(event.target.value)} placeholder="Find a project, district or ID..." ref={proposalSearchRef} value={search} /><kbd>⌘ K</kbd></label>
               <div className="toolbar-controls">
@@ -1624,20 +2019,20 @@ export default function Dashboard() {
                 <label htmlFor="stage-filter">Stage</label>
                 <select id="stage-filter" onChange={(event) => setStageFilter(event.target.value)} value={stageFilter}>
                   <option>All stages</option>
-                  {proposals.map((proposal) => proposal.stage).filter((stage, index, stages) => stages.indexOf(stage) === index).map((stage) => <option key={stage}>{stage}</option>)}
+                  {(user ? projectStages : proposals.map((proposal) => proposal.stage).filter((stage, index, stages) => stages.indexOf(stage) === index)).map((stage) => <option key={stage}>{stage}</option>)}
                 </select>
                 {stageFilter !== "All stages" && <button onClick={() => setStageFilter("All stages")}>Clear</button>}
               </div>
             )}
-            <ProposalTable items={filteredProposals} onShowWorkflow={setWorkflowProposal} />
-            <div className="table-footer"><span>Showing <strong>{filteredProposals.length}</strong> of <strong>{workspaceProposals.length}</strong> sample proposals</span><div className="pagination"><button aria-label="Previous page" disabled><ChevronLeft size={15} /></button><span><strong>1</strong> / 1</span><button aria-label="Next page" disabled><ChevronRight size={15} /></button></div></div>
+            {!projectsLoading && <ProposalTable items={filteredProposals} onShowWorkflow={setWorkflowProposal} />}
+            {!projectsLoading && <div className="table-footer"><span>Showing <strong>{filteredProposals.length}</strong> of <strong>{workspaceProposals.length}</strong> {user ? "projects" : "sample proposals"}</span><div className="pagination"><button aria-label="Previous page" disabled><ChevronLeft size={15} /></button><span><strong>1</strong> / 1</span><button aria-label="Next page" disabled><ChevronRight size={15} /></button></div></div>}
           </section>}
 
           {isResourceModule(activeNav) && (
-            <ResourceModule title={activeNav} />
+            <ResourceModule title={activeNav} sampleMode={!user && !authLoading} authLoading={authLoading} />
           )}
 
-          {activeNav === "Project workflow" && <ProjectWorkflowPage />}
+          {activeNav === "Project workflow" && <ProjectWorkflowPage items={workspaceProposals} onShowWorkflow={setWorkflowProposal} />}
 
           {activeNav === "Account verification" && user?.role === "ADMIN" && (
             <AccountVerificationModule onReviewComplete={() => void refreshPendingApprovals()} />
@@ -1657,11 +2052,16 @@ export default function Dashboard() {
             <ModulePreview title={activeNav} onOverview={() => setActiveNav("Overview")} />
           )}
 
-          <footer className="page-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span><span className="footer-status" /> Sample workspace <i /> Dashboard figures are illustrative</span></footer>
+          <footer className="page-footer"><span>© 2025 Bhoomi Setu · Land, managed with care.</span><span><span className="footer-status" /> {user ? "Authorized workspace" : "Sample workspace"} <i /> {user ? "Live project records" : "Dashboard figures are illustrative"}</span></footer>
         </div>
       </main>
 
-      <AssistantChat authLoading={authLoading} user={user} />
+      <AssistantChat
+        authLoading={authLoading}
+        hidden={assistantHidden}
+        onHide={() => setAssistantVisibility(true)}
+        user={user}
+      />
 
       {searchDialogOpen && (
         <div className="search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchDialogOpen(false); }}>
@@ -1700,8 +2100,19 @@ export default function Dashboard() {
           </section>
         </div>
       )}
-      {showCreate && <CreateProposalModal onClose={() => setShowCreate(false)} />}
-      {workflowProposal && <ProjectWorkflowDialog proposal={workflowProposal} onClose={() => setWorkflowProposal(null)} />}
+      {showCreate && user && <CreateProposalModal
+        onClose={() => setShowCreate(false)}
+        onCreate={handleCreateProject}
+        defaultState={user.state ?? ""}
+        defaultDistrict={user.district ?? ""}
+        defaultAgency={user.agency ?? ""}
+      />}
+      {workflowProposal && <ProjectWorkflowDialog
+        proposal={workflowProposal}
+        onClose={() => setWorkflowProposal(null)}
+        onAdvance={handleAdvanceProject}
+        canAdvance={canManageProjects}
+      />}
       {profileEditorOpen && user && (
         <ProfileEditor user={user} onClose={() => setProfileEditorOpen(false)} />
       )}
@@ -1709,25 +2120,70 @@ export default function Dashboard() {
   );
 }
 
-function CreateProposalModal({ onClose }: { onClose: () => void }) {
-  const [submitted, setSubmitted] = useState(false);
+function CreateProposalModal({
+  onClose,
+  onCreate,
+  defaultState,
+  defaultDistrict,
+  defaultAgency,
+}: {
+  onClose: () => void;
+  onCreate: (input: CreateProjectInput) => Promise<void>;
+  defaultState: string;
+  defaultDistrict: string;
+  defaultAgency: string;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submitProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    setError("");
+    try {
+      await onCreate({
+        reference: String(formData.get("reference")).trim(),
+        title: String(formData.get("title")).trim(),
+        state: String(formData.get("state")).trim(),
+        district: String(formData.get("district")).trim(),
+        agency: String(formData.get("agency")).trim(),
+        projectType: String(formData.get("projectType")).trim(),
+        estimatedAreaHectares: Number(formData.get("area")),
+        description: String(formData.get("description")).trim(),
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create the project.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section aria-labelledby="create-title" aria-modal="true" className="create-modal" role="dialog">
-        <button aria-label="Close dialog" className="icon-button modal-close" onClick={onClose}><X size={18} /></button>
+        <button aria-label="Close dialog" className="icon-button modal-close" onClick={onClose} type="button"><X size={18} /></button>
         <span className="modal-symbol"><FilePlus2 size={21} /></span>
-        {submitted ? (
-          <><span className="modal-kicker">WORKSPACE READY</span><h2 id="create-title">A good place to start.</h2><p>Proposal submission isn’t connected yet. It’ll be available once the proposals API is implemented.</p><button className="button button-primary modal-submit" onClick={onClose}>Got it <Check size={15} /></button></>
-        ) : (
-          <><span className="modal-kicker">NEW ACQUISITION</span><h2 id="create-title">Start a proposal.</h2><p>Bring a new project into the shared view. Details can be completed as your team moves through review.</p>
-            <label className="modal-label">Project name<input placeholder="e.g. NH-130 widening, Phase 2" /></label>
-            <div className="modal-form-row"><label className="modal-label">District<select defaultValue=""><option disabled value="">Choose district</option><option>Raipur</option><option>Surguja</option><option>Korba</option><option>Dhamtari</option></select></label><label className="modal-label">Project type<select defaultValue=""><option disabled value="">Choose type</option><option>Highway</option><option>Railway</option><option>Irrigation</option><option>Other public infrastructure</option></select></label></div>
-            <label className="modal-label">Estimated area <div className="input-with-unit"><input min="0" placeholder="0.00" type="number" /><span>hectares</span></div></label>
-            <div className="modal-note"><Sparkles size={14} /><span>Securely saved to your state workspace once submission is connected.</span></div>
-            <button className="button button-primary modal-submit" onClick={() => setSubmitted(true)}>Continue <ArrowRight size={15} /></button>
-          </>
-        )}
+        <span className="modal-kicker">NEW ACQUISITION</span>
+        <h2 id="create-title">Start a project.</h2>
+        <p>Save a project proposal to your authorized workspace. Its stage history is recorded as it progresses.</p>
+        <form onSubmit={submitProject}>
+          <label className="modal-label">Project reference<input autoComplete="off" maxLength={40} name="reference" placeholder="e.g. LA-2026-001" required /></label>
+          <label className="modal-label">Project name<input maxLength={160} name="title" placeholder="e.g. NH-130 widening, Phase 2" required /></label>
+          <div className="modal-form-row">
+            <label className="modal-label">State<input defaultValue={defaultState} maxLength={100} name="state" required /></label>
+            <label className="modal-label">District<input defaultValue={defaultDistrict} maxLength={100} name="district" required /></label>
+          </div>
+          <div className="modal-form-row">
+            <label className="modal-label">Implementing agency<input defaultValue={defaultAgency} maxLength={160} name="agency" required /></label>
+            <label className="modal-label">Project type<input maxLength={80} name="projectType" placeholder="Highway, railway, irrigation…" required /></label>
+          </div>
+          <label className="modal-label">Estimated area <div className="input-with-unit"><input min="0.01" name="area" placeholder="0.00" required step="any" type="number" /><span>hectares</span></div></label>
+          <label className="modal-label">Description <textarea maxLength={2000} name="description" rows={3} /></label>
+          {error && <p className="resource-error" role="alert">{error}</p>}
+          <div className="modal-note"><Sparkles size={14} /><span>Only authorized users can create projects in their assigned area.</span></div>
+          <button className="button button-primary modal-submit" disabled={saving} type="submit">{saving ? "Saving…" : "Create project"} <ArrowRight size={15} /></button>
+        </form>
       </section>
     </div>
   );

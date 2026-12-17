@@ -1,5 +1,7 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { Types } from "mongoose";
+import { generateSecret, generateURI, verify } from "otplib";
 import { z } from "zod";
 import { requireAuth } from "../../middleware/requireAuth.js";
 import { roleGuard } from "../../middleware/roleGuard.js";
@@ -7,6 +9,7 @@ import { validateBody } from "../../middleware/validate.js";
 import { AppError } from "../../utils/AppError.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { User } from "./user.model.js";
+import { decryptMfaSecret, encryptMfaSecret } from "../../utils/mfaEncryption.js";
 
 const usersRouter = Router();
 const profileSchema = z.object({
@@ -24,6 +27,21 @@ const profileSchema = z.object({
 const verificationDecisionSchema = z.object({
   decision: z.enum(["verified", "rejected"]),
 }).strict();
+const mfaCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
+const mfaVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+
+function assertPrivilegedMfaAccount(request: import("express").Request) {
+  const user = request.user;
+  if (!user) throw new AppError(401, "TOKEN_INVALID", "A valid access token is required.");
+  if (user.role !== "ADMIN" && user.role !== "CENTRAL") {
+    throw new AppError(403, "FORBIDDEN", "Authenticator MFA is currently required only for privileged accounts.");
+  }
+}
 
 usersRouter.get(
   "/me",
@@ -47,6 +65,78 @@ usersRouter.patch(
     );
     if (!user) throw new AppError(404, "NOT_FOUND", "User profile was not found.");
     response.json({ success: true, data: { user } });
+  }),
+);
+
+usersRouter.post(
+  "/me/mfa/setup",
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    assertPrivilegedMfaAccount(request);
+    const user = await User.findById(request.user?.id).select("+pendingMfaSecretEncrypted");
+    if (!user) throw new AppError(404, "NOT_FOUND", "User profile was not found.");
+    if (user.mfaEnabled) throw new AppError(409, "MFA_ALREADY_ENABLED", "Authenticator MFA is already enabled.");
+
+    const secret = generateSecret();
+    user.pendingMfaSecretEncrypted = encryptMfaSecret(secret);
+    await user.save();
+    const otpauthUri = await generateURI({
+      issuer: "Bhoomi Setu",
+      label: user.email,
+      secret,
+    });
+    response.json({ success: true, data: { secret, otpauthUri } });
+  }),
+);
+
+usersRouter.post(
+  "/me/mfa/enable",
+  requireAuth,
+  mfaVerificationLimiter,
+  validateBody(mfaCodeSchema),
+  asyncHandler(async (request, response) => {
+    assertPrivilegedMfaAccount(request);
+    const user = await User.findById(request.user?.id).select("+pendingMfaSecretEncrypted");
+    if (!user) throw new AppError(404, "NOT_FOUND", "User profile was not found.");
+    if (user.mfaEnabled) throw new AppError(409, "MFA_ALREADY_ENABLED", "Authenticator MFA is already enabled.");
+    if (!user.pendingMfaSecretEncrypted) {
+      throw new AppError(409, "MFA_SETUP_REQUIRED", "Start MFA setup before verifying an authenticator code.");
+    }
+
+    const secret = decryptMfaSecret(user.pendingMfaSecretEncrypted);
+    if (!(await verify({ secret, token: request.body.code })).valid) {
+      throw new AppError(400, "MFA_INVALID", "The authenticator code is invalid.");
+    }
+    user.mfaSecretEncrypted = user.pendingMfaSecretEncrypted;
+    user.set("pendingMfaSecretEncrypted", undefined);
+    user.mfaEnabled = true;
+    user.mfaEnabledAt = new Date();
+    await user.save();
+    response.json({ success: true, data: { mfaEnabled: true } });
+  }),
+);
+
+usersRouter.post(
+  "/me/mfa/disable",
+  requireAuth,
+  mfaVerificationLimiter,
+  validateBody(mfaCodeSchema),
+  asyncHandler(async (request, response) => {
+    assertPrivilegedMfaAccount(request);
+    const user = await User.findById(request.user?.id).select("+mfaSecretEncrypted +pendingMfaSecretEncrypted");
+    if (!user) throw new AppError(404, "NOT_FOUND", "User profile was not found.");
+    if (!user.mfaEnabled || !user.mfaSecretEncrypted) {
+      throw new AppError(409, "MFA_NOT_ENABLED", "Authenticator MFA is not enabled.");
+    }
+    if (!(await verify({ secret: decryptMfaSecret(user.mfaSecretEncrypted), token: request.body.code })).valid) {
+      throw new AppError(400, "MFA_INVALID", "The authenticator code is invalid.");
+    }
+    user.mfaEnabled = false;
+    user.mfaEnabledAt = null;
+    user.set("mfaSecretEncrypted", undefined);
+    user.set("pendingMfaSecretEncrypted", undefined);
+    await user.save();
+    response.json({ success: true, data: { mfaEnabled: false } });
   }),
 );
 

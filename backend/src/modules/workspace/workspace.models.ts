@@ -107,7 +107,17 @@ const compensationSchema = new Schema<CompensationData>(
   { timestamps: true },
 );
 compensationSchema.index({ state: 1, district: 1, reference: 1 }, { unique: true });
-
+compensationSchema.pre("validate", function () {
+  if (this.paidAmount > this.awardAmount) {
+    this.invalidate("paidAmount", "Amount paid cannot exceed the compensation award.");
+  }
+  if (this.status === "Paid" && this.paidAmount !== this.awardAmount) {
+    this.invalidate("status", "A compensation award can be marked paid only when the full amount is paid.");
+  }
+  if (this.status === "Partially paid" && (this.paidAmount <= 0 || this.paidAmount >= this.awardAmount)) {
+    this.invalidate("status", "A partially paid award must have a positive balance remaining.");
+  }
+});
 const rehabilitationSchema = new Schema<RehabilitationData>(
   {
     ...locationFields,

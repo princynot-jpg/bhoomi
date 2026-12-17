@@ -19,7 +19,9 @@ export const requireAuth: RequestHandler = asyncHandler(async (request, _respons
   const user = await authenticateUser(payload.sub);
   request.user = {
     id: user.id,
+    name: user.name,
     role: user.role,
+    mfaEnabled: user.mfaEnabled,
     ...(user.agency ? { agency: user.agency } : {}),
     ...(user.state ? { state: user.state } : {}),
     ...(user.district ? { district: user.district } : {}),

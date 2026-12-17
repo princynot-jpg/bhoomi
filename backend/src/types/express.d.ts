@@ -5,7 +5,9 @@ declare global {
     interface Request {
       user?: {
         id: string;
+        name: string;
         role: UserRole;
+        mfaEnabled: boolean;
         agency?: string;
         state?: string;
         district?: string;

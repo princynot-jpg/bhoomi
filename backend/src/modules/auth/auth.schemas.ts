@@ -15,6 +15,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.email().max(254).transform((email) => email.toLowerCase()),
   password: z.string().min(1).max(128),
+  mfaCode: z.string().regex(/^\d{6}$/).optional(),
 }).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;

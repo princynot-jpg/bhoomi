@@ -11,6 +11,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -20,7 +21,7 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      await signIn(email, password);
+      await signIn(email, password, mfaCode.trim() || undefined);
       router.replace("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to sign in. Please try again.");
@@ -62,6 +63,8 @@ export default function LoginPage() {
               <div className="login-input-wrap"><Mail size={16} /><input autoComplete="email" id="email" onChange={(event) => setEmail(event.target.value)} placeholder="you@department.gov.in" required type="email" value={email} /></div>
               <div className="login-password-label"><label className="login-label" htmlFor="password">Password</label><button className="forgot-button" onClick={() => setError("Password recovery is not configured yet. Contact your workspace administrator.")} type="button">Forgot password?</button></div>
               <div className="login-input-wrap"><LockKeyhole size={16} /><input autoComplete="current-password" id="password" onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required type={showPassword ? "text" : "password"} value={password} /><button aria-label={showPassword ? "Hide password" : "Show password"} className="password-visibility" onClick={() => setShowPassword(!showPassword)} type="button">{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
+              <label className="login-label" htmlFor="mfaCode">Authenticator code <span>(administrators and central users)</span></label>
+              <div className="login-input-wrap"><ShieldCheck size={16} /><input autoComplete="one-time-code" id="mfaCode" inputMode="numeric" maxLength={6} onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, ""))} pattern="[0-9]{6}" placeholder="6-digit code (if enabled)" value={mfaCode} /></div>
               {error && <p className="login-error" role="alert">{error}</p>}
               <button className="button button-primary login-submit" disabled={submitting} type="submit">{submitting ? "Signing in…" : "Continue to workspace"} {!submitting && <ArrowRight size={15} />}</button>
             </form>

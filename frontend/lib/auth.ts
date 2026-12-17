@@ -14,6 +14,8 @@ export type AuthUser = {
   email: string;
   role: string;
   verificationStatus: "pending" | "verified" | "rejected";
+  mfaEnabled: boolean;
+  agency?: string;
   position?: string;
   state?: string;
   district?: string;
@@ -36,6 +38,17 @@ export type PendingVerificationUser = {
 export type AssistantMessage = {
   role: "user" | "assistant";
   content: string;
+};
+
+export type ProjectNotification = {
+  id: string;
+  reference: string;
+  projectTitle: string;
+  action: "created" | "stage_changed";
+  stage: string;
+  actorName: string;
+  occurredAt: string;
+  isRead: boolean;
 };
 
 function notifyAuthListeners() {
@@ -108,15 +121,56 @@ async function readSessionResponse(response: Response, fallbackMessage: string) 
   return result.data.user;
 }
 
-export async function signIn(email: string, password: string) {
+export async function signIn(email: string, password: string, mfaCode?: string) {
   const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(mfaCode ? { mfaCode } : {}) }),
   });
 
   return readSessionResponse(response, "Unable to sign in. Please try again.");
+}
+
+async function mfaRequest<T>(path: string, body?: Record<string, string>) {
+  if (!accessToken) throw new Error("Sign in to manage authenticator MFA.");
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/users/me/mfa/${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const result = (await response.json()) as {
+    success?: boolean;
+    data?: T;
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(result.error?.message ?? "Unable to update authenticator MFA.");
+  }
+  return result.data;
+}
+
+export async function beginMfaSetup() {
+  return mfaRequest<{ secret: string; otpauthUri: string }>("setup");
+}
+
+export async function enableMfa(code: string) {
+  const result = await mfaRequest<{ mfaEnabled: boolean }>("enable", { code });
+  if (currentUser) {
+    currentUser = { ...currentUser, mfaEnabled: result.mfaEnabled };
+    notifyAuthListeners();
+  }
+}
+
+export async function disableMfa(code: string) {
+  const result = await mfaRequest<{ mfaEnabled: boolean }>("disable", { code });
+  if (currentUser) {
+    currentUser = { ...currentUser, mfaEnabled: result.mfaEnabled };
+    notifyAuthListeners();
+  }
 }
 
 export type RegistrationInput = {
@@ -230,6 +284,37 @@ export async function reviewPendingVerificationUser(
     },
   );
   return result.user;
+}
+
+export async function listProjectNotifications() {
+  if (!accessToken) throw new Error("Sign in to view project notifications.");
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/notifications`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const result = (await response.json()) as {
+    success?: boolean;
+    data?: { notifications: ProjectNotification[]; unreadCount: number };
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(result.error?.message ?? "Unable to load project notifications.");
+  }
+  return result.data;
+}
+
+export async function markProjectNotificationsRead() {
+  if (!accessToken) throw new Error("Sign in to update project notifications.");
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/notifications/read`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const result = (await response.json()) as {
+    success?: boolean;
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.success) {
+    throw new Error(result.error?.message ?? "Unable to mark notifications as read.");
+  }
 }
 
 export async function signOut() {

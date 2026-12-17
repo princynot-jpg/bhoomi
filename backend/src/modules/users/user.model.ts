@@ -30,6 +30,11 @@ export interface UserData {
   isActive: boolean;
   isDeleted: boolean;
   deletedAt: Date | null;
+  notificationsLastReadAt?: Date | null;
+  mfaSecretEncrypted?: string;
+  pendingMfaSecretEncrypted?: string;
+  mfaEnabled: boolean;
+  mfaEnabledAt: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -63,6 +68,11 @@ const userSchema = new Schema<UserData>(
     isActive: { type: Boolean, default: true, required: true },
     isDeleted: { type: Boolean, default: false, required: true, index: true },
     deletedAt: { type: Date, default: null },
+    notificationsLastReadAt: { type: Date, default: null },
+    mfaSecretEncrypted: { type: String, select: false },
+    pendingMfaSecretEncrypted: { type: String, select: false },
+    mfaEnabled: { type: Boolean, default: false, required: true },
+    mfaEnabledAt: { type: Date, default: null },
   },
   {
     timestamps: true,
@@ -71,6 +81,8 @@ const userSchema = new Schema<UserData>(
         const {
           passwordHash: _passwordHash,
           googleId: _googleId,
+          mfaSecretEncrypted: _mfaSecretEncrypted,
+          pendingMfaSecretEncrypted: _pendingMfaSecretEncrypted,
           isDeleted: _isDeleted,
           __v: _version,
           ...safeResult

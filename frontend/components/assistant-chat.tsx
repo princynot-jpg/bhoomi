@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, LoaderCircle, MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { Bot, EyeOff, LoaderCircle, MessageCircle, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { sendAssistantMessage, type AssistantMessage, type AuthUser } from "@/lib/auth";
@@ -21,9 +21,13 @@ const suggestedQuestions = [
 export default function AssistantChat({
   user,
   authLoading,
+  hidden,
+  onHide,
 }: {
   user: AuthUser | null;
   authLoading: boolean;
+  hidden: boolean;
+  onHide: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -60,6 +64,8 @@ export default function AssistantChat({
     void sendMessage(draft);
   }
 
+  if (hidden) return null;
+
   return (
     <div className="assistant-chat">
       {open && (
@@ -70,6 +76,9 @@ export default function AssistantChat({
               <strong id="assistant-chat-title">Bhoomi assistant</strong>
               <small><span className="assistant-online-dot" /> Workspace guidance</small>
             </span>
+            <button aria-label="Hide assistant" className="icon-button assistant-hide" onClick={onHide} title="Hide assistant" type="button">
+              <EyeOff size={16} />
+            </button>
             <button aria-label="Close assistant" className="icon-button assistant-close" onClick={() => setOpen(false)} type="button">
               <X size={17} />
             </button>
@@ -133,6 +142,7 @@ export default function AssistantChat({
         aria-label={open ? "Close Bhoomi assistant" : "Open Bhoomi assistant"}
         className={`assistant-launcher ${open ? "assistant-launcher-open" : ""}`}
         onClick={() => setOpen((isOpen) => !isOpen)}
+        title={open ? "Close Bhoomi assistant" : "Ask Bhoomi"}
         type="button"
       >
         {open ? <X aria-hidden="true" size={20} /> : <><MessageCircle aria-hidden="true" size={19} /><span>Ask Bhoomi</span></>}
